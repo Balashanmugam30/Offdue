@@ -1,0 +1,622 @@
+rules_version = '2';
+
+// =====================================================================
+// Offdue Cloud Firestore Security Rules (Prototype - Review Before Launch)
+// =====================================================================
+// Target: Cloud Firestore Standard edition, Spark plan, single private
+// family workspace. Fail-closed default deny at root.
+//
+// ENFORCEMENT BOUNDARIES
+// ----------------------
+// 1. Rules-enforced invariants:
+//    - Authentication + active workspace membership from server-managed
+//      `workspaces/{workspaceId}/members/{uid}` (never client email, role,
+//      or workspaceId claims).
+//    - Role-based access (admin vs active member) on master records.
+//    - Zero client writes to `workspaces` and `members` (no self-enrollment,
+//      no role escalation, no member self-write).
+//    - Append-only immutable `ledgerEvents` (update/delete denied).
+//    - Strict key allowlists/required keys, CEL types, enum membership,
+//      safe integer paise bounds, string/list size bounds (DoS defense),
+//      immutable IDs/ownership/createdAt, server timestamp equality,
+//      cross-document existence checks via `existsAfter()` on ledger refs,
+//      and loan payment allocation component sums.
+//    - No mutable stored balances on `accounts` or `goals`.
+//
+// 2. App-enforced deterministic invariants (cannot be enforced purely
+//    in Firestore Security Rules on Spark plan without Cloud Functions):
+//    - Aggregate household/account balances and goal net earmarks
+//      (computed by deterministic replay of `ledgerEvents`).
+//    - Concurrent offline overspend prevention and reconciliation flags.
+//    - Full logical calendar-date validity (e.g., Feb 30 / leap years).
+//    - Full validation of `goals.milestones[3..11]` (rules bound list
+//      length <= 12 and validate indices 0..2 to stay safely under
+//      Firestore's 1,000-expression runtime evaluation limit; app Zod
+//      `goalInputSchema` validates every milestone entry).
+//    - Duplicate reversal / multi-correction chain conflict detection
+//      across collection queries.
+//    - Double-entry debit == credit balance across `postings` entries and
+//      correction `replacementType` required-reference completeness.
+//    - Outstanding principal cap check on `loan-payment` allocations.
+//    - `closureDate` requirement when marking a loan `closed`.
+//    - Historical `occurredAt` is intentionally NOT restricted to
+//      `request.time` because occurrence time differs from server
+//      acceptance time (`acceptedAt == request.time`).
+//
+// 3. Owner / Admin SDK / Console-only operations:
+//    - Creating, updating, or deleting `workspaces/{workspaceId}`.
+//    - Provisioning, activating/deactivating, changing role, or removing
+//      `workspaces/{workspaceId}/members/{uid}` (keep paired with the
+//      parent workspace document).
+//    - Hard-deleting non-scenario records (all client deletes except
+//      `scenarios` are denied).
+//
+// ASSUMED DATA MODEL
+// ------------------
+// Collection: workspaces/{workspaceId}
+//   Client read: active member. Client write: denied.
+//   Fields: schemaVersion (1), name, currency ('INR'), timezone ('Asia/Kolkata'),
+//     createdBy, createdAt (timestamp).
+//
+// Collection: workspaces/{workspaceId}/members/{uid}
+//   Client read: self (if active member) or active workspace admin.
+//   Client write: denied. No PII (no email/phone/address) stored here.
+//   Fields: uid, displayName, role ('admin'|'member'), active (bool),
+//     householdMemberId (optional), updatedAt (timestamp).
+//
+// Collection: workspaces/{workspaceId}/householdMembers/{memberId}
+//   Client read: active member. Create/update: admin. Delete: denied.
+//   Required (12): schemaVersion (1, immutable), memberId (== id, immutable),
+//     workspaceId (== path, immutable), displayName (1..80), relation (1..40),
+//     expectedMonthlyContributionPaise (safe non-neg int),
+//     contributionKnown (bool), active (bool), notes (0..300),
+//     createdBy (immutable), createdAt (immutable), updatedAt.
+//
+// Collection: workspaces/{workspaceId}/accounts/{accountId}
+//   Client read: active member. Create/update: admin. Delete: denied.
+//   No mutable balance field allowed.
+//   Required (12): schemaVersion (1, immutable), accountId (== id, immutable),
+//     workspaceId (== path, immutable), name (1..80),
+//     type ('cash'|'bank'|'upi'|'savings'|'other'), currency ('INR', immutable),
+//     responsibleMemberId (0..80), active (bool), notes (0..300),
+//     createdBy (immutable), createdAt (immutable), updatedAt.
+//
+// Collection: workspaces/{workspaceId}/loans/{loanId}
+//   Client read: active member. Create: active member. Update: admin. Delete: denied.
+//   Required (26) + optional goldDetails (only when loanType == 'gold'; strict
+//     11-key map). Immutable: schemaVersion, loanId, workspaceId, loanType,
+//     createdBy, createdAt.
+//
+// Collection: workspaces/{workspaceId}/goals/{goalId}
+//   Client read/create/update: active member. Delete: denied.
+//   No mutable allocatedPaise field allowed.
+//   Required (15): milestones is list size <= 12 (indices 0..2 validated here;
+//     all entries validated in app Zod).
+//
+// Collection: workspaces/{workspaceId}/obligations/{obligationId}
+//   Client read/create/update: active member. Delete: denied. Required (18).
+//
+// Collection: workspaces/{workspaceId}/scenarios/{scenarioId}
+//   Client read/create/update: active member.
+//   Delete: admin OR active member who created the scenario. Required (16).
+//
+// Collection: workspaces/{workspaceId}/ledgerEvents/{eventId} (append-only)
+//   Client read/create: active member. Update/delete: denied.
+//   Required (9): schemaVersion (1), eventId (== id), workspaceId (== path),
+//     type, amountPaise (safe non-neg int), actorUid (== auth.uid),
+//     occurredAt (timestamp), occurredDate (YYYY-MM-DD),
+//     acceptedAt (timestamp == request.time).
+//   Optional (14): accountId, toAccountId, loanId, goalId, obligationId,
+//     householdMemberId, category, notes, referenceEventId, replacementType,
+//     paymentMode, allocation, postings (list size <= 4), clientCreatedAtMs.
+// =====================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------------
+    // Core Auth, Membership & Primitive Helpers
+    // -----------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Read-cost note: member path is cached across exists() + get() in
+    // isActiveMember() / isAdmin(). Worst-case rule evaluation (ledgerEvents
+    // create with all 5 refs) accesses 6 unique docs (7 helper calls), safely
+    // under the 10-call single-document budget.
+    function isActiveMember(workspaceId) {
+      let mp = /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid);
+      return signedIn() && exists(mp) && get(mp).data.get('active', false) == true;
+    }
+
+    function isAdmin(workspaceId) {
+      let mp = /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid);
+      return signedIn() && exists(mp)
+        && get(mp).data.get('active', false) == true
+        && get(mp).data.get('role', '') == 'admin';
+    }
+
+    function isSafeNonNegInt(v) {
+      return v is int && v >= 0 && v <= 9007199254740991;
+    }
+
+    function isSafePosInt(v) {
+      return v is int && v >= 1 && v <= 9007199254740991;
+    }
+
+    function isSafeSignedInt(v) {
+      return v is int && v >= -9007199254740991 && v <= 9007199254740991;
+    }
+
+    function isNullableNonNegInt(v) {
+      return v == null || (v is int && v >= 0 && v <= 9007199254740991);
+    }
+
+    function isBoundedString(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    // Validates YYYY-MM-DD shape with month 01-12 and day 01-31.
+    // Exact calendar-day validity (leap years / Feb 30) is enforced in app Zod.
+    function isOptionalDateStr(v) {
+      return v is string && (v == '' || (v.size() == 10
+        && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')));
+    }
+
+    function isIdMatch(v, id) {
+      return v is string && v.size() > 0 && v.size() <= 100 && v == id;
+    }
+
+    // -----------------------------------------------------------------
+    // Domain Validators (invoked on BOTH create and update)
+    // -----------------------------------------------------------------
+
+    function isValidHouseholdMember(d, workspaceId, memberId) {
+      let keys = [
+        'schemaVersion', 'memberId', 'workspaceId', 'displayName', 'relation',
+        'expectedMonthlyContributionPaise', 'contributionKnown', 'active',
+        'notes', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 12 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.memberId, memberId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.displayName, 1, 80)
+        && isBoundedString(d.relation, 1, 40)
+        && isSafeNonNegInt(d.expectedMonthlyContributionPaise)
+        && d.contributionKnown is bool
+        && d.active is bool
+        && isBoundedString(d.notes, 0, 300)
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidAccount(d, workspaceId, accountId) {
+      let keys = [
+        'schemaVersion', 'accountId', 'workspaceId', 'name', 'type', 'currency',
+        'responsibleMemberId', 'active', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 12 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.accountId, accountId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.name, 1, 80)
+        && d.type in ['cash', 'bank', 'upi', 'savings', 'other']
+        && d.currency is string && d.currency == 'INR'
+        && isBoundedString(d.responsibleMemberId, 0, 80)
+        && d.active is bool
+        && isBoundedString(d.notes, 0, 300)
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidGoldDetails(g) {
+      let keys = [
+        'itemName', 'jewelleryType', 'weightMilligrams', 'weightUnit', 'purity',
+        'pledgeDate', 'interestSchedule', 'estimatedInterestReservePaise',
+        'verifiedRedemptionQuotePaise', 'redemptionQuoteDate', 'redemptionStatus'
+      ];
+      return g is map && g.size() == 11 && g.keys().hasOnly(keys)
+        && isBoundedString(g.itemName, 1, 100)
+        && g.jewelleryType in ['chain', 'ring', 'earrings', 'bracelet', 'other']
+        && g.weightMilligrams is int && g.weightMilligrams > 0 && g.weightMilligrams <= 10000000
+        && g.weightUnit in ['g', 'sovereign']
+        && isBoundedString(g.purity, 0, 20)
+        && isOptionalDateStr(g.pledgeDate)
+        && isBoundedString(g.interestSchedule, 0, 120)
+        && isNullableNonNegInt(g.estimatedInterestReservePaise)
+        && isNullableNonNegInt(g.verifiedRedemptionQuotePaise)
+        && isOptionalDateStr(g.redemptionQuoteDate)
+        && g.redemptionStatus in ['pledged', 'quote-received', 'redeemed', 'unknown'];
+    }
+
+    function isValidLoan(d, workspaceId, loanId) {
+      let requiredKeys = [
+        'schemaVersion', 'loanId', 'workspaceId', 'name', 'lender', 'loanType',
+        'responsibleMemberId', 'originalPrincipalPaise', 'verifiedOpeningPrincipalPaise',
+        'interestRateBps', 'interestMethod', 'emiAmountPaise', 'paymentFrequency',
+        'startDate', 'dueDay', 'nextDueDate', 'maturityDate', 'remainingInstallments',
+        'status', 'verificationStatus', 'closureDate', 'closureNote', 'notes',
+        'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.keys().hasAll(requiredKeys)
+        && (d.size() == 26 || (d.size() == 27 && 'goldDetails' in d))
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.loanId, loanId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.name, 1, 100)
+        && isBoundedString(d.lender, 1, 100)
+        && d.loanType in ['personal', 'home', 'gold', 'vehicle', 'consumer', 'informal', 'other']
+        && isBoundedString(d.responsibleMemberId, 0, 80)
+        && isNullableNonNegInt(d.originalPrincipalPaise)
+        && isNullableNonNegInt(d.verifiedOpeningPrincipalPaise)
+        && (d.interestRateBps == null || (d.interestRateBps is int && d.interestRateBps >= 0 && d.interestRateBps <= 10000))
+        && d.interestMethod in ['reducing', 'flat', 'bullet', 'simple', 'unknown']
+        && isNullableNonNegInt(d.emiAmountPaise)
+        && d.paymentFrequency in ['monthly', 'quarterly', 'bullet', 'irregular', 'unknown']
+        && isOptionalDateStr(d.startDate)
+        && (d.dueDay == null || (d.dueDay is int && d.dueDay >= 1 && d.dueDay <= 31))
+        && isOptionalDateStr(d.nextDueDate)
+        && isOptionalDateStr(d.maturityDate)
+        && (d.remainingInstallments == null || (d.remainingInstallments is int && d.remainingInstallments >= 0 && d.remainingInstallments <= 600))
+        && d.status in ['active', 'closed', 'overdue', 'reconciliation-required']
+        && d.verificationStatus in ['verified', 'provisional', 'unknown']
+        && isOptionalDateStr(d.closureDate)
+        && isBoundedString(d.closureNote, 0, 300)
+        && isBoundedString(d.notes, 0, 500)
+        && (!('goldDetails' in d) || (d.loanType == 'gold' && isValidGoldDetails(d.goldDetails)))
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidGoalMilestone(m) {
+      return m is map && m.size() == 5
+        && m.keys().hasOnly(['id', 'label', 'amountPaise', 'dueDate', 'paidEventId'])
+        && isBoundedString(m.id, 1, 80)
+        && isBoundedString(m.label, 1, 80)
+        && isSafePosInt(m.amountPaise)
+        && isOptionalDateStr(m.dueDate)
+        && isBoundedString(m.paidEventId, 0, 100);
+    }
+
+    function isValidGoal(d, workspaceId, goalId) {
+      let keys = [
+        'schemaVersion', 'goalId', 'workspaceId', 'name', 'goalType',
+        'targetAmountPaise', 'targetDate', 'responsibleMemberId',
+        'linkedAccountId', 'status', 'milestones', 'notes',
+        'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 15 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.goalId, goalId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.name, 1, 100)
+        && d.goalType in ['savings', 'education', 'emergency-optional', 'gold-redemption', 'other']
+        && (d.targetAmountPaise == null || isSafePosInt(d.targetAmountPaise))
+        && isOptionalDateStr(d.targetDate)
+        && isBoundedString(d.responsibleMemberId, 0, 80)
+        && isBoundedString(d.linkedAccountId, 0, 80)
+        && d.status in ['active', 'completed', 'paused', 'archived']
+        // Rules bound list size <= 12 and validate indices 0..2 to stay safely
+        // below the 1,000-expression runtime limit; app Zod validates all entries.
+        && d.milestones is list && d.milestones.size() <= 12
+        && (d.milestones.size() < 1 || isValidGoalMilestone(d.milestones[0]))
+        && (d.milestones.size() < 2 || isValidGoalMilestone(d.milestones[1]))
+        && (d.milestones.size() < 3 || isValidGoalMilestone(d.milestones[2]))
+        && isBoundedString(d.notes, 0, 500)
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidObligation(d, workspaceId, obligationId) {
+      let keys = [
+        'schemaVersion', 'obligationId', 'workspaceId', 'name', 'category',
+        'direction', 'plannedAmountPaise', 'frequency', 'dueDay', 'nextDueDate',
+        'responsibleMemberId', 'linkedLoanId', 'linkedGoalId', 'active',
+        'notes', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 18 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.obligationId, obligationId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.name, 1, 100)
+        && isBoundedString(d.category, 1, 60)
+        && d.direction in ['expense', 'expected-income']
+        && isSafeNonNegInt(d.plannedAmountPaise)
+        && d.frequency in ['monthly', 'quarterly', 'yearly', 'one-time']
+        && (d.dueDay == null || (d.dueDay is int && d.dueDay >= 1 && d.dueDay <= 31))
+        && isOptionalDateStr(d.nextDueDate)
+        && isBoundedString(d.responsibleMemberId, 0, 80)
+        && isBoundedString(d.linkedLoanId, 0, 80)
+        && isBoundedString(d.linkedGoalId, 0, 80)
+        && d.active is bool
+        && isBoundedString(d.notes, 0, 300)
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    function isValidScenario(d, workspaceId, scenarioId) {
+      let keys = [
+        'schemaVersion', 'scenarioId', 'workspaceId', 'name', 'kind',
+        'horizonMonths', 'expectedMonthlyIncomePaise', 'variableIncomeDeltaPaise',
+        'monthlyExpenseOverridePaise', 'extraLoanRepaymentPaise',
+        'goldInterestReserveMonthlyPaise', 'monthlyGoalContributionPaise',
+        'notes', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 16 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.scenarioId, scenarioId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.name, 1, 80)
+        && d.kind in ['base', 'alt-income', 'extra-repayment', 'savings', 'custom']
+        && d.horizonMonths is int && d.horizonMonths >= 1 && d.horizonMonths <= 60
+        && isSafeNonNegInt(d.expectedMonthlyIncomePaise)
+        && isSafeSignedInt(d.variableIncomeDeltaPaise)
+        && isNullableNonNegInt(d.monthlyExpenseOverridePaise)
+        && isSafeNonNegInt(d.extraLoanRepaymentPaise)
+        && isSafeNonNegInt(d.goldInterestReserveMonthlyPaise)
+        && isSafeNonNegInt(d.monthlyGoalContributionPaise)
+        && isBoundedString(d.notes, 0, 300)
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // Note: Firestore itself rejects '.', '..', and '__.*__' document IDs.
+    // All ledger-event validation stays flat (no deeply nested helper frames)
+    // to stay well under Firestore's 1,000-expression runtime limit even when
+    // all 23 optional/required fields and 5 existsAfter() refs are present.
+    function isValidAllocation(a, amountPaise) {
+      // Safe against 64-bit signed int overflow: 5 * 9007199254740991 < 4.6e16 << 9.2e18.
+      // size()==6 plus explicit validation of all 6 keys is equivalent to hasOnly+hasAll
+      // (missing keys fail closed).
+      let max = 9007199254740991;
+      return a is map && a.size() == 6
+        && a.principalPaise is int && a.principalPaise >= 0 && a.principalPaise <= max
+        && a.interestPaise is int && a.interestPaise >= 0 && a.interestPaise <= max
+        && a.feePaise is int && a.feePaise >= 0 && a.feePaise <= max
+        && a.otherPaise is int && a.otherPaise >= 0 && a.otherPaise <= max
+        && a.unallocatedPaise is int && a.unallocatedPaise >= 0 && a.unallocatedPaise <= max
+        && (a.principalPaise + a.interestPaise + a.feePaise + a.otherPaise + a.unallocatedPaise) == amountPaise
+        && a.status in ['allocated', 'unallocated', 'reconciliation-required'];
+    }
+
+    function isValidPosting(p) {
+      let a = p.get('ledgerAccount', '');
+      let n = p.get('amountPaise', -1);
+      return p is map && p.size() == 3
+        && p.get('side', '') in ['debit', 'credit']
+        && a is string && a.matches('^.{1,100}$')
+        && n is int && n >= 0 && n <= 9007199254740991;
+    }
+
+    function isValidPostings(ps) {
+      let sz = ps.size();
+      return ps is list && sz <= 4
+        && (sz < 1 || isValidPosting(ps[0]))
+        && (sz < 2 || isValidPosting(ps[1]))
+        && (sz < 3 || isValidPosting(ps[2]))
+        && (sz < 4 || isValidPosting(ps[3]));
+    }
+
+    function isValidLedgerEvent(d, workspaceId, eventId) {
+      let max = 9007199254740991;
+      let k = d.keys();
+      return k.hasOnly([
+          'schemaVersion', 'eventId', 'workspaceId', 'type', 'amountPaise',
+          'actorUid', 'occurredAt', 'occurredDate', 'acceptedAt', 'accountId',
+          'toAccountId', 'loanId', 'goalId', 'obligationId', 'householdMemberId',
+          'category', 'notes', 'referenceEventId', 'replacementType',
+          'paymentMode', 'allocation', 'postings', 'clientCreatedAtMs'
+        ])
+        && k.hasAll([
+          'schemaVersion', 'eventId', 'workspaceId', 'type', 'amountPaise',
+          'actorUid', 'occurredAt', 'occurredDate', 'acceptedAt'
+        ])
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && d.eventId == eventId && d.eventId.size() <= 100
+        && d.workspaceId == workspaceId && d.workspaceId.size() <= 100
+        && d.type in [
+          'opening-balance', 'income', 'expense', 'transfer',
+          'loan-disbursement', 'loan-payment', 'goal-allocation',
+          'goal-withdrawal', 'correction', 'reversal'
+        ]
+        && d.amountPaise is int && d.amountPaise >= 0 && d.amountPaise <= max
+        && d.actorUid == request.auth.uid
+        && d.occurredAt is timestamp
+        && d.occurredDate is string
+        && d.occurredDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.acceptedAt == request.time
+        && (!('accountId' in d) || (
+          d.accountId is string && d.accountId.matches('^[^/]{1,80}$')
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(d.accountId))
+        ))
+        && (!('toAccountId' in d) || (
+          d.toAccountId is string && d.toAccountId.matches('^[^/]{1,80}$')
+          && (!('accountId' in d) || d.toAccountId != d.accountId)
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/accounts/$(d.toAccountId))
+        ))
+        && (!('loanId' in d) || (
+          d.loanId is string && d.loanId.matches('^[^/]{1,80}$')
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/loans/$(d.loanId))
+        ))
+        && (!('goalId' in d) || (
+          d.goalId is string && d.goalId.matches('^[^/]{1,80}$')
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/goals/$(d.goalId))
+        ))
+        && (!('referenceEventId' in d) || (d.referenceEventId is string && d.referenceEventId.matches('^[^/]{1,100}$')))
+        && (!(d.type in ['correction', 'reversal']) || (
+          'referenceEventId' in d
+          && d.referenceEventId != eventId
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/ledgerEvents/$(d.referenceEventId))
+        ))
+        && (d.type != 'correction' || 'replacementType' in d)
+        && (d.type != 'transfer' || (
+          'accountId' in d && 'toAccountId' in d && d.accountId != d.toAccountId
+        ))
+        && (!('obligationId' in d) || (d.obligationId is string && d.obligationId.matches('^.{1,80}$')))
+        && (!('householdMemberId' in d) || (d.householdMemberId is string && d.householdMemberId.matches('^.{1,80}$')))
+        && (!('category' in d) || (d.category is string && d.category.matches('^.{1,60}$')))
+        && (!('notes' in d) || (d.notes is string && d.notes.size() <= 500))
+        && (!('clientCreatedAtMs' in d) || (d.clientCreatedAtMs is int && d.clientCreatedAtMs >= 0 && d.clientCreatedAtMs <= max))
+        && (!('paymentMode' in d) || d.paymentMode in [
+          'regular-emi', 'extra-principal', 'interest-only', 'partial',
+          'late-fee', 'settlement', 'closure', 'other'
+        ])
+        && (!('replacementType' in d) || d.replacementType in [
+          'opening-balance', 'income', 'expense', 'transfer',
+          'loan-disbursement', 'loan-payment', 'goal-allocation', 'goal-withdrawal'
+        ])
+        && (!('allocation' in d) || isValidAllocation(d.allocation, d.amountPaise))
+        && (!('postings' in d) || isValidPostings(d.postings));
+    }
+
+    // -----------------------------------------------------------------
+    // Workspace & Subcollection Match Rules
+    // -----------------------------------------------------------------
+
+    match /workspaces/{workspaceId} {
+      allow read: if isActiveMember(workspaceId);
+      // Owner / Admin SDK bootstrap only.
+      allow create, update, delete: if false;
+
+      match /members/{uid} {
+        allow read: if isActiveMember(workspaceId)
+          && (request.auth.uid == uid || isAdmin(workspaceId));
+        // No client self-enrollment, role escalation, or member self-write.
+        allow create, update, delete: if false;
+      }
+
+      match /householdMembers/{memberId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isAdmin(workspaceId)
+          && isValidHouseholdMember(request.resource.data, workspaceId, memberId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isAdmin(workspaceId)
+          && isValidHouseholdMember(request.resource.data, workspaceId, memberId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'relation', 'expectedMonthlyContributionPaise',
+            'contributionKnown', 'active', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /accounts/{accountId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isAdmin(workspaceId)
+          && isValidAccount(request.resource.data, workspaceId, accountId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isAdmin(workspaceId)
+          && isValidAccount(request.resource.data, workspaceId, accountId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'type', 'responsibleMemberId', 'active', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /loans/{loanId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && isValidLoan(request.resource.data, workspaceId, loanId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isAdmin(workspaceId)
+          && isValidLoan(request.resource.data, workspaceId, loanId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'lender', 'responsibleMemberId', 'originalPrincipalPaise',
+            'verifiedOpeningPrincipalPaise', 'interestRateBps', 'interestMethod',
+            'emiAmountPaise', 'paymentFrequency', 'startDate', 'dueDay',
+            'nextDueDate', 'maturityDate', 'remainingInstallments', 'status',
+            'verificationStatus', 'closureDate', 'closureNote', 'notes',
+            'goldDetails', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /goals/{goalId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && isValidGoal(request.resource.data, workspaceId, goalId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isActiveMember(workspaceId)
+          && isValidGoal(request.resource.data, workspaceId, goalId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'goalType', 'targetAmountPaise', 'targetDate',
+            'responsibleMemberId', 'linkedAccountId', 'status',
+            'milestones', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /obligations/{obligationId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && isValidObligation(request.resource.data, workspaceId, obligationId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isActiveMember(workspaceId)
+          && isValidObligation(request.resource.data, workspaceId, obligationId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'category', 'direction', 'plannedAmountPaise', 'frequency',
+            'dueDay', 'nextDueDate', 'responsibleMemberId', 'linkedLoanId',
+            'linkedGoalId', 'active', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
+
+      match /scenarios/{scenarioId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && isValidScenario(request.resource.data, workspaceId, scenarioId)
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isActiveMember(workspaceId)
+          && isValidScenario(request.resource.data, workspaceId, scenarioId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'kind', 'horizonMonths', 'expectedMonthlyIncomePaise',
+            'variableIncomeDeltaPaise', 'monthlyExpenseOverridePaise',
+            'extraLoanRepaymentPaise', 'goldInterestReserveMonthlyPaise',
+            'monthlyGoalContributionPaise', 'notes', 'updatedAt'
+          ])
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isAdmin(workspaceId)
+          || (isActiveMember(workspaceId)
+              && resource.data.get('createdBy', '') == request.auth.uid);
+      }
+
+      match /ledgerEvents/{eventId} {
+        allow read: if isActiveMember(workspaceId);
+        allow create: if isActiveMember(workspaceId)
+          && isValidLedgerEvent(request.resource.data, workspaceId, eventId);
+        // Append-only immutable ledger: corrections and reversals append new events.
+        allow update, delete: if false;
+      }
+    }
+
+    // Fail-closed catch-all default deny for all other paths.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

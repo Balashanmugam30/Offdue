@@ -345,7 +345,9 @@ export function StackedAllocationBar({
 }
 
 /**
- * Simplified interactive Money Flow SVG diagram (Monarch-inspired income-to-outflow Sankey view).
+ * M13 — Interactive Money Flow SVG diagram (Monarch-inspired income-to-outflow Sankey view).
+ * Pointer/focus highlights individual ribbons without cluttering mobile labels,
+ * plus an accessible screen-reader breakdown table.
  */
 export function MoneyFlowSankey({
   incomePaise,
@@ -362,6 +364,7 @@ export function MoneyFlowSankey({
   unallocatedLoanPaise: number;
   earmarksPaise: number;
 }) {
+  const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const targets = [
     { label: "Household expenses", value: expensesPaise, color: "var(--chart-muted)" },
     { label: "Loan principal", value: principalPaise, color: "var(--green)" },
@@ -389,9 +392,17 @@ export function MoneyFlowSankey({
   let cursorY = 16;
   const gap = 10;
   const usableH = h - 32 - gap * Math.max(0, targets.length - 1);
+  const activeTarget = targets.find((t) => t.label === activeLabel) ?? null;
 
   return (
     <div className="chart-wrap">
+      {activeTarget ? (
+        <div className="chart-legend">
+          <span className="chart-readout tabular-nums" role="status">
+            {activeTarget.label}: {formatPaiseINR(activeTarget.value)}
+          </span>
+        </div>
+      ) : null}
       <svg viewBox={`0 0 ${w} ${h}`} className="chart-svg" role="img" aria-label="Monthly money flow diagram">
         <text x={8} y={srcY + srcH / 2 - 4} fontSize="12" fontWeight="600" fill="var(--ink)">
           Income
@@ -406,13 +417,27 @@ export function MoneyFlowSankey({
           const y1 = srcY + srcH / 2;
           const y2 = cursorY + bh / 2;
           const d = `M 134 ${y1} C 228 ${y1}, 256 ${y2}, 346 ${y2}`;
+          const isFocused = activeLabel === null || activeLabel === t.label;
           const el = (
-            <g key={t.label}>
+            <g
+              key={t.label}
+              tabIndex={0}
+              onMouseEnter={() => setActiveLabel(t.label)}
+              onMouseLeave={() => setActiveLabel(null)}
+              onFocus={() => setActiveLabel(t.label)}
+              onBlur={() => setActiveLabel(null)}
+              style={{
+                cursor: "pointer",
+                outline: "none",
+                opacity: isFocused ? 1 : 0.35,
+                transition: "opacity 180ms var(--ease-ui)",
+              }}
+            >
               <path
                 d={d}
                 fill="none"
                 stroke={t.color}
-                strokeOpacity={0.35}
+                strokeOpacity={activeLabel === t.label ? 0.62 : 0.35}
                 strokeWidth={Math.max(3, Math.min(26, bh * 0.65))}
               />
               <rect x={346} y={cursorY} width={14} height={bh} rx={5} fill={t.color} />
@@ -428,6 +453,28 @@ export function MoneyFlowSankey({
           return el;
         })}
       </svg>
+
+      <table className="sr-only">
+        <caption>Monthly money flow breakdown</caption>
+        <thead>
+          <tr>
+            <th>Flow</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Income</td>
+            <td>{formatPaiseINR(incomePaise)}</td>
+          </tr>
+          {targets.map((t) => (
+            <tr key={t.label}>
+              <td>{t.label}</td>
+              <td>{formatPaiseINR(t.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

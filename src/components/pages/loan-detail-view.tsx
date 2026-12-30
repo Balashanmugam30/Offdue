@@ -7,7 +7,9 @@ import { formatBasisPoints, formatShortDate } from "@/lib/finance/primitives";
 import { LOAN_TYPE_LABELS } from "@/lib/finance/types";
 import { updateLoanMetadata } from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import { DomainIcon, loanTypeIconName } from "@/components/icons/category-icons";
 import { StackedAllocationBar } from "@/components/ui/charts";
+import { CompletionMoment } from "@/components/ui/completion-badge";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -104,6 +106,13 @@ export function LoanDetailView({ loanId }: { loanId: string }) {
         </div>
       </div>
 
+      {loan.status === "closed" && loan.verificationStatus === "verified" ? (
+        <CompletionMoment
+          label="Verified loan closure recorded"
+          detail={loan.closureDate ? `Closed ${formatShortDate(loan.closureDate)} · ${loan.closureNote}` : loan.closureNote}
+        />
+      ) : null}
+
       {summary.hasReconciliationFlag ? (
         <div className="alert alert-warn">
           This loan has unallocated payments, unknown opening principal, or a reconciliation mismatch. Actual cash payments are preserved — principal reduction is never fabricated.
@@ -112,11 +121,16 @@ export function LoanDetailView({ loanId }: { loanId: string }) {
 
       <section className="card">
         <div className="card-head-row">
-          <div>
-            <h2 className="section-title">{loan.name}</h2>
-            <p className="section-sub">
-              {LOAN_TYPE_LABELS[loan.loanType]} · {loan.lender}
-            </p>
+          <div className="row-start">
+            <span className={`domain-tile ${loan.loanType === "gold" ? "domain-tile-gold" : ""}`}>
+              <DomainIcon name={loanTypeIconName(loan.loanType)} size={20} />
+            </span>
+            <div>
+              <h2 className="section-title">{loan.name}</h2>
+              <p className="section-sub">
+                {LOAN_TYPE_LABELS[loan.loanType]} · {loan.lender}
+              </p>
+            </div>
           </div>
           <div className="row-end">
             <StatusBadge label={loan.verificationStatus} tone={loan.verificationStatus === "verified" ? "positive" : "pending"} />

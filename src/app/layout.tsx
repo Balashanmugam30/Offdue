@@ -1,15 +1,15 @@
-import "@fontsource/plus-jakarta-sans/400.css";
-import "@fontsource/plus-jakarta-sans/500.css";
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
+import "@fontsource/plus-jakarta-sans/latin-400.css";
+import "@fontsource/plus-jakarta-sans/latin-500.css";
+import "@fontsource/plus-jakarta-sans/latin-600.css";
+import "@fontsource/plus-jakarta-sans/latin-700.css";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { OffdueProvider } from "@/components/auth-provider";
 import { ServiceWorker } from "@/components/service-worker";
 
 export const metadata: Metadata = {
-  title: "Offdue — Family finance, simplified",
-  description: "A private family finance workspace with deterministic integer-paise accounting.",
+  title: "Offdue — Private family finance",
+  description: "Calm, trustworthy family finance with deterministic integer-paise accounting, loan tracking, Gold Vault, and encrypted backups.",
   manifest: "/manifest.webmanifest",
   applicationName: "Offdue",
   appleWebApp: {
@@ -28,7 +28,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1d7347",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#1d7347" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0e0b" },
+  ],
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

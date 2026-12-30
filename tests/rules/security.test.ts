@@ -706,4 +706,216 @@ describe("Offdue Firestore Security Rules & Sync Matrix (35+ scenarios)", () => 
     await assertFails(deleteDoc(doc(dbB, `workspaces/${WORKSPACE}/scenarios/sc-1`)));
     await assertSucceeds(deleteDoc(doc(dbA, `workspaces/${WORKSPACE}/scenarios/sc-1`)));
   });
+
+  it("36. normalized goal milestones subcollection validates every milestone strictly", async () => {
+    const dbMember = env.authenticatedContext("member-a").firestore();
+    const dbAdmin = env.authenticatedContext("admin-a").firestore();
+    const dbOut = env.authenticatedContext("outsider").firestore();
+
+    // Valid milestone creation (empty paidEventId)
+    await assertSucceeds(
+      setDoc(doc(dbMember, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-1`), {
+        schemaVersion: 1,
+        milestoneId: "ms-1",
+        goalId: "goal-1",
+        workspaceId: WORKSPACE,
+        label: "Semester 1 Fees",
+        amountPaise: 1500000,
+        dueDate: "2027-06-15",
+        paidEventId: "",
+        createdBy: "member-a",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    // Reject nonexistent paidEventId
+    await assertFails(
+      setDoc(doc(dbMember, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-bad-paid`), {
+        schemaVersion: 1,
+        milestoneId: "ms-bad-paid",
+        goalId: "goal-1",
+        workspaceId: WORKSPACE,
+        label: "Bad paid ref",
+        amountPaise: 100000,
+        dueDate: "",
+        paidEventId: "does-not-exist",
+        createdBy: "member-a",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    // Reject invalid calendar date (Feb 30)
+    await assertFails(
+      setDoc(doc(dbMember, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-bad-date`), {
+        schemaVersion: 1,
+        milestoneId: "ms-bad-date",
+        goalId: "goal-1",
+        workspaceId: WORKSPACE,
+        label: "Bad date",
+        amountPaise: 100000,
+        dueDate: "2026-02-30",
+        paidEventId: "",
+        createdBy: "member-a",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    // Reject outsider read & non-admin delete; allow admin delete
+    await assertFails(getDoc(doc(dbOut, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-1`)));
+    await assertFails(deleteDoc(doc(dbMember, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-1`)));
+    await assertSucceeds(deleteDoc(doc(dbAdmin, `workspaces/${WORKSPACE}/goals/goal-1/milestones/ms-1`)));
+  });
+
+  it("37. balanced double-entry postings enforced (rejects 1-entry, unbalanced, all-zero)", async () => {
+    const db = env.authenticatedContext("member-a").firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-bal-ok`),
+        baseEvent({
+          eventId: "ev-bal-ok",
+          postings: [
+            { side: "debit", ledgerAccount: "expense:Groceries", amountPaise: 12500 },
+            { side: "credit", ledgerAccount: "asset:acc-1", amountPaise: 12500 },
+          ],
+        })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-bal-one`),
+        baseEvent({
+          eventId: "ev-bal-one",
+          postings: [{ side: "debit", ledgerAccount: "expense:Groceries", amountPaise: 12500 }],
+        })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-bal-unbal`),
+        baseEvent({
+          eventId: "ev-bal-unbal",
+          postings: [
+            { side: "debit", ledgerAccount: "expense:Groceries", amountPaise: 12500 },
+            { side: "credit", ledgerAccount: "asset:acc-1", amountPaise: 12000 },
+          ],
+        })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-bal-zero`),
+        baseEvent({
+          eventId: "ev-bal-zero",
+          postings: [
+            { side: "debit", ledgerAccount: "expense:Groceries", amountPaise: 0 },
+            { side: "credit", ledgerAccount: "asset:acc-1", amountPaise: 0 },
+          ],
+        })
+      )
+    );
+  });
+
+  it("38. correction events require replacementType and target reference fields", async () => {
+    const db = env.authenticatedContext("member-a").firestore();
+    await assertSucceeds(
+      setDoc(doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-orig-c`), baseEvent({ eventId: "ev-orig-c" }))
+    );
+    // Missing replacementType -> denied
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-corr-no-rep`),
+        baseEvent({
+          eventId: "ev-corr-no-rep",
+          type: "correction",
+          referenceEventId: "ev-orig-c",
+        })
+      )
+    );
+    // replacementType transfer missing toAccountId -> denied
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-corr-no-to`),
+        baseEvent({
+          eventId: "ev-corr-no-to",
+          type: "correction",
+          replacementType: "transfer",
+          referenceEventId: "ev-orig-c",
+        })
+      )
+    );
+    // replacementType loan-payment missing loanId -> denied
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-corr-no-loan`),
+        baseEvent({
+          eventId: "ev-corr-no-loan",
+          type: "correction",
+          replacementType: "loan-payment",
+          referenceEventId: "ev-orig-c",
+        })
+      )
+    );
+  });
+
+  it("39. loan closure requires verified status, closureDate, and non-empty closureNote", async () => {
+    const db = env.authenticatedContext("admin-a").firestore();
+    await assertFails(
+      updateDoc(doc(db, `workspaces/${WORKSPACE}/loans/loan-1`), {
+        status: "closed",
+        verificationStatus: "verified",
+        closureDate: "",
+        closureNote: "No dues",
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(db, `workspaces/${WORKSPACE}/loans/loan-1`), {
+        status: "closed",
+        verificationStatus: "provisional",
+        closureDate: "2026-12-20",
+        closureNote: "No dues",
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      updateDoc(doc(db, `workspaces/${WORKSPACE}/loans/loan-1`), {
+        status: "closed",
+        verificationStatus: "verified",
+        closureDate: "2026-12-20",
+        closureNote: "   ",
+        updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(db, `workspaces/${WORKSPACE}/loans/loan-1`), {
+        status: "closed",
+        verificationStatus: "verified",
+        closureDate: "2026-12-20",
+        closureNote: "No-dues letter verified by lender",
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("40. invalid calendar dates (Feb 30, Apr 31) rejected on ledgerEvents", async () => {
+    const db = env.authenticatedContext("member-a").firestore();
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-feb30`),
+        baseEvent({ eventId: "ev-feb30", occurredDate: "2026-02-30" })
+      )
+    );
+    await assertFails(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-apr31`),
+        baseEvent({ eventId: "ev-apr31", occurredDate: "2026-04-31" })
+      )
+    );
+    await assertSucceeds(
+      setDoc(
+        doc(db, `workspaces/${WORKSPACE}/ledgerEvents/ev-leap`),
+        baseEvent({ eventId: "ev-leap", occurredDate: "2024-02-29" })
+      )
+    );
+  });
 });

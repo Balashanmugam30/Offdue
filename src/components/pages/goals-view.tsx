@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Plus, Target } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   decimalRupeesToPaise,
   formatShortDate,
@@ -11,6 +11,8 @@ import {
 import type { GoalType } from "@/lib/finance/types";
 import { createGoal } from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import { DomainIcon } from "@/components/icons/category-icons";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -146,9 +148,12 @@ export function GoalsView() {
         </div>
 
         {goalSummaries.length === 0 ? (
-          <div className="empty">
-            <strong>No goals created yet</strong>
-            Add a savings or college fee goal to plan milestones and earmark funds cleanly.
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="no-goals" size={64} />
+            <div>
+              <strong>No goals created yet</strong>
+              Add a savings or college fee goal to plan milestones and earmark funds cleanly.
+            </div>
           </div>
         ) : (
           <div className="grid-cards mt-16">
@@ -156,16 +161,19 @@ export function GoalsView() {
               <Link
                 key={gs.goal.goalId}
                 href={`/goals/${encodeURIComponent(gs.goal.goalId)}`}
-                className="subcard subcard-link"
+                className="subcard subcard-link row-enter"
               >
                 <div className="card-head-row">
-                  <div>
-                    <strong>
-                      <Target size={14} className="inline-icon" aria-hidden="true" /> {gs.goal.name}
-                    </strong>
-                    <div className="muted small-text">
-                      {GOAL_TYPE_LABELS[gs.goal.goalType]}
-                      {gs.goal.milestones.length > 0 ? ` · ${gs.goal.milestones.length} milestones` : ""}
+                  <div className="row-start">
+                    <span className="domain-tile">
+                      <DomainIcon name={gs.goal.goalType === "education" ? "education" : "savings"} size={18} />
+                    </span>
+                    <div>
+                      <strong>{gs.goal.name}</strong>
+                      <div className="muted small-text">
+                        {GOAL_TYPE_LABELS[gs.goal.goalType]}
+                        {gs.goal.milestones.length > 0 ? ` · ${gs.goal.milestones.length} milestones` : ""}
+                      </div>
                     </div>
                   </div>
                   <StatusBadge

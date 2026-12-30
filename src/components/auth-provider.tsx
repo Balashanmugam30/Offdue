@@ -11,7 +11,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import type { User } from "firebase/auth";
 import {
   deriveAccountSummaries,
   deriveCashPosition,
@@ -37,13 +37,9 @@ import type {
   WorkspaceDoc,
 } from "@/lib/finance/types";
 import { readFirebaseConfig } from "@/lib/firebase/config";
-import { tryGetFirebaseClient, type FirebaseClientBundle } from "@/lib/firebase/client";
-import { consumePendingRedirectResult, safeSignOutAndClearCache } from "@/lib/firebase/auth";
-import {
-  checkWorkspaceMembership,
-  subscribeToWorkspace,
-  type CollectionMeta,
-} from "@/lib/firebase/repository";
+import type { FirebaseClientBundle } from "@/lib/firebase/client";
+import type { CollectionMeta } from "@/lib/firebase/repository";
+import type { NormalizedGoalMilestone } from "@/lib/security/backup";
 import { applyInitialTheme } from "@/lib/preferences";
 
 export type AuthStatus =
@@ -105,6 +101,7 @@ type OffdueContextValue = {
   accounts: AccountDoc[];
   loans: LoanDoc[];
   goals: GoalDoc[];
+  goalMilestones: NormalizedGoalMilestone[];
   obligations: ObligationDoc[];
   scenarios: ScenarioDoc[];
   ledgerEvents: CanonicalLedgerEvent[];
@@ -128,6 +125,7 @@ type OffdueContextValue = {
   goalNameMap: Map<string, string>;
   memberNameMap: Map<string, string>;
   // Actions
+  ensureAuthBooted: () => Promise<void>;
   refreshMembership: () => Promise<void>;
   requestSignOut: (forceDiscardPending?: boolean) => Promise<{
     ok: boolean;
@@ -191,6 +189,9 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
   const [accounts, setAccounts] = useState<AccountDoc[]>([]);
   const [loans, setLoans] = useState<LoanDoc[]>([]);
   const [goals, setGoals] = useState<GoalDoc[]>([]);
+  const [goalMilestonesByGoal, setGoalMilestonesByGoal] = useState<
+    Record<string, NormalizedGoalMilestone[]>
+  >({});
   const [obligations, setObligations] = useState<ObligationDoc[]>([]);
   const [scenarios, setScenarios] = useState<ScenarioDoc[]>([]);
   const [ledgerEvents, setLedgerEvents] = useState<CanonicalLedgerEvent[]>([]);
@@ -204,13 +205,22 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
   const [quickAddPreset, setQuickAddPreset] = useState<QuickAddPreset>(null);
 
   const unsubWorkspaceRef = useRef<(() => void) | null>(null);
+  const milestoneUnsubsRef = useRef<Map<string, () => void>>(new Map());
   const currentUidRef = useRef<string | null>(null);
+  const repoModRef = useRef<typeof import("@/lib/firebase/repository") | null>(null);
+  const clientModRef = useRef<typeof import("@/lib/firebase/client") | null>(null);
+  const authModRef = useRef<typeof import("@/lib/firebase/auth") | null>(null);
+  const bootPromiseRef = useRef<Promise<void> | null>(null);
+  const unsubAuthRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(true);
 
   const clearProtectedState = useCallback(() => {
     if (unsubWorkspaceRef.current) {
       unsubWorkspaceRef.current();
       unsubWorkspaceRef.current = null;
     }
+    for (const unsub of milestoneUnsubsRef.current.values()) unsub();
+    milestoneUnsubsRef.current.clear();
     setMember(null);
     setWorkspace(null);
     setMembers([]);
@@ -218,6 +228,7 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
     setAccounts([]);
     setLoans([]);
     setGoals([]);
+    setGoalMilestonesByGoal({});
     setObligations([]);
     setScenarios([]);
     setLedgerEvents([]);
@@ -242,6 +253,8 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
 
   const startWorkspaceSubscription = useCallback(
     (bundle: FirebaseClientBundle, uid: string, role: MemberDoc["role"]) => {
+      const repo = repoModRef.current;
+      if (!repo) return;
       if (unsubWorkspaceRef.current) {
         unsubWorkspaceRef.current();
         unsubWorkspaceRef.current = null;
@@ -249,7 +262,7 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       const updateMeta = (key: string, meta: CollectionMeta) => {
         setMetaMap((prev) => ({ ...prev, [key]: meta }));
       };
-      unsubWorkspaceRef.current = subscribeToWorkspace(
+      unsubWorkspaceRef.current = repo.subscribeToWorkspace(
         bundle.db,
         bundle.config.workspaceId,
         uid,
@@ -304,9 +317,11 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
 
   const verifyUserMembership = useCallback(
     async (bundle: FirebaseClientBundle, authUser: User) => {
+      const repo = repoModRef.current ?? (await import("@/lib/firebase/repository"));
+      repoModRef.current = repo;
       setStatus("checking-membership");
       setStatusMessage("Checking family workspace membership...");
-      const check = await checkWorkspaceMembership(
+      const check = await repo.checkWorkspaceMembership(
         bundle.db,
         bundle.config.workspaceId,
         authUser.uid
@@ -340,70 +355,168 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
     [clearProtectedState, startWorkspaceSubscription]
   );
 
-  // Initialize theme + Firebase + Auth listener once.
-  useEffect(() => {
-    applyInitialTheme();
-    if (!initialCfg.ok) {
-      return;
-    }
+  const ensureAuthBooted = useCallback(async () => {
+    if (!initialCfg.ok) return;
+    if (bootPromiseRef.current) return bootPromiseRef.current;
 
-    const res = tryGetFirebaseClient();
-    if (!res.ok) {
-      queueMicrotask(() => {
+    const p = (async () => {
+      const [fbAuthSdk, clientMod, authMod, repoMod] = await Promise.all([
+        import("firebase/auth"),
+        import("@/lib/firebase/client"),
+        import("@/lib/firebase/auth"),
+        import("@/lib/firebase/repository"),
+      ]);
+      if (!mountedRef.current) return;
+      clientModRef.current = clientMod;
+      authModRef.current = authMod;
+      repoModRef.current = repoMod;
+
+      const res = clientMod.tryGetFirebaseClient();
+      if (!res.ok) {
         setConfigMode("unconfigured");
         setStatus("config-unavailable");
         setStatusMessage(res.reason);
-      });
-      return;
-    }
-
-    const bundle = res.client;
-    queueMicrotask(() => {
-      setClient(bundle);
-    });
-
-    // Handle redirect sign-in result if returning from Google redirect flow.
-    consumePendingRedirectResult().then((redirectRes) => {
-      if (redirectRes && !redirectRes.ok && !redirectRes.cancelled) {
-        setStatus("auth-error");
-        setStatusMessage(redirectRes.message);
+        return;
       }
-    });
 
-    const unsubAuth = onAuthStateChanged(
-      bundle.auth,
-      (authUser) => {
-        const previousUid = currentUidRef.current;
-        const nextUid = authUser?.uid ?? null;
-        if (previousUid !== nextUid) {
-          clearProtectedState();
+      const bundle = res.client;
+      setClient(bundle);
+
+      // Handle redirect sign-in result if returning from Google redirect flow.
+      authMod.consumePendingRedirectResult().then((redirectRes) => {
+        if (!mountedRef.current) return;
+        if (redirectRes && !redirectRes.ok && !redirectRes.cancelled) {
+          setStatus("auth-error");
+          setStatusMessage(redirectRes.message);
         }
-        currentUidRef.current = nextUid;
-        setUser(authUser);
+      });
 
-        if (!authUser) {
+      unsubAuthRef.current = fbAuthSdk.onAuthStateChanged(
+        bundle.auth,
+        (authUser) => {
+          if (!mountedRef.current) return;
+          const previousUid = currentUidRef.current;
+          const nextUid = authUser?.uid ?? null;
+          if (previousUid !== nextUid) {
+            clearProtectedState();
+          }
+          currentUidRef.current = nextUid;
+          setUser(authUser);
+
+          if (!authUser) {
+            try {
+              localStorage.removeItem("offdue-has-session");
+            } catch {}
+            setStatus("signed-out");
+            setStatusMessage("Sign in with an approved Google account to open Offdue.");
+            return;
+          }
+
+          try {
+            localStorage.setItem("offdue-has-session", "1");
+          } catch {}
+          void verifyUserMembership(bundle, authUser);
+        },
+        (err) => {
+          if (!mountedRef.current) return;
+          clearProtectedState();
+          setStatus("auth-error");
+          setStatusMessage(`Authentication listener error: ${err.message}`);
+        }
+      );
+    })();
+
+    bootPromiseRef.current = p;
+    return p;
+  }, [clearProtectedState, initialCfg.ok, verifyUserMembership]);
+
+  // Initialize theme + lazily load Firebase Auth & Firestore.
+  // Performance hint ONLY (never authorization!): on a cold signed-out visit to /signin,
+  // skip eagerly downloading Firebase Auth/Firestore/gapi until the user signs in,
+  // unless a previous session hint or pending OAuth redirect exists.
+  useEffect(() => {
+    mountedRef.current = true;
+    const milestoneUnsubs = milestoneUnsubsRef.current;
+    applyInitialTheme();
+    if (initialCfg.ok) {
+      const isAuthEntryRoute =
+        typeof window !== "undefined" &&
+        (window.location.pathname === "/signin" || window.location.pathname === "/unauthorized");
+
+      let shouldAutoBoot = !isAuthEntryRoute;
+      if (isAuthEntryRoute && typeof window !== "undefined") {
+        try {
+          shouldAutoBoot =
+            localStorage.getItem("offdue-has-session") === "1" ||
+            sessionStorage.getItem("offdue-redirect-pending") === "1";
+        } catch {
+          shouldAutoBoot = true;
+        }
+      }
+
+      if (shouldAutoBoot) {
+        void ensureAuthBooted();
+      } else {
+        queueMicrotask(() => {
           setStatus("signed-out");
           setStatusMessage("Sign in with an approved Google account to open Offdue.");
-          return;
-        }
-
-        void verifyUserMembership(bundle, authUser);
-      },
-      (err) => {
-        clearProtectedState();
-        setStatus("auth-error");
-        setStatusMessage(`Authentication listener error: ${err.message}`);
+        });
       }
-    );
+    }
 
     return () => {
-      unsubAuth();
+      mountedRef.current = false;
+      if (unsubAuthRef.current) {
+        unsubAuthRef.current();
+        unsubAuthRef.current = null;
+      }
+      bootPromiseRef.current = null;
       if (unsubWorkspaceRef.current) {
         unsubWorkspaceRef.current();
         unsubWorkspaceRef.current = null;
       }
+      for (const unsub of milestoneUnsubs.values()) unsub();
+      milestoneUnsubs.clear();
     };
-  }, [clearProtectedState, initialCfg, verifyUserMembership]);
+  }, [ensureAuthBooted, initialCfg.ok]);
+
+  // Subscribe to normalized per-goal milestone subcollections (every milestone rules-validated).
+  useEffect(() => {
+    const activeUnsubs = milestoneUnsubsRef.current;
+    const repo = repoModRef.current;
+    if (status !== "authorized" || !client || !repo) {
+      for (const unsub of activeUnsubs.values()) unsub();
+      activeUnsubs.clear();
+      return;
+    }
+    const goalIds = new Set(goals.map((g) => g.goalId));
+    for (const [id, unsub] of activeUnsubs.entries()) {
+      if (!goalIds.has(id)) {
+        unsub();
+        activeUnsubs.delete(id);
+        setGoalMilestonesByGoal((prev) => {
+          const next = { ...prev };
+          delete next[id];
+          return next;
+        });
+      }
+    }
+    for (const goalId of goalIds) {
+      if (activeUnsubs.has(goalId)) continue;
+      const unsub = repo.subscribeToGoalMilestones(
+        client.db,
+        client.config.workspaceId,
+        goalId,
+        (rows) => {
+          setGoalMilestonesByGoal((prev) => ({
+            ...prev,
+            [goalId]: rows,
+          }));
+        }
+      );
+      activeUnsubs.set(goalId, unsub);
+    }
+  }, [client, goals, status]);
 
   const refreshMembership = useCallback(async () => {
     if (!client || !user) return;
@@ -426,12 +539,14 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       }
       clearProtectedState();
       currentUidRef.current = null;
-      const result = await safeSignOutAndClearCache();
+      const authMod = authModRef.current ?? (await import("@/lib/firebase/auth"));
+      const clientMod = clientModRef.current ?? (await import("@/lib/firebase/client"));
+      const result = await authMod.safeSignOutAndClearCache();
       setUser(null);
       setClient(null);
 
       // Re-acquire a fresh Firebase client bundle after termination so subsequent sign-in works cleanly.
-      const fresh = tryGetFirebaseClient();
+      const fresh = clientMod.tryGetFirebaseClient();
       if (fresh.ok) {
         setClient(fresh.client);
       }
@@ -495,9 +610,43 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
     () => deriveGoldVaultSummary(loanSummaries),
     [loanSummaries]
   );
+  // Merge legacy embedded milestones + normalized subcollection milestones cleanly.
+  const goalMilestones = useMemo<NormalizedGoalMilestone[]>(
+    () =>
+      Object.values(goalMilestonesByGoal)
+        .flat()
+        .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.milestoneId.localeCompare(b.milestoneId)),
+    [goalMilestonesByGoal]
+  );
+
+  const effectiveGoals = useMemo<GoalDoc[]>(
+    () =>
+      goals.map((g) => {
+        const sub = goalMilestonesByGoal[g.goalId] ?? [];
+        if (sub.length === 0) return g;
+        const mergedById = new Map(g.milestones.map((m) => [m.id, m]));
+        for (const m of sub) {
+          mergedById.set(m.milestoneId, {
+            id: m.milestoneId,
+            label: m.label,
+            amountPaise: m.amountPaise,
+            dueDate: m.dueDate,
+            paidEventId: m.paidEventId,
+          });
+        }
+        return {
+          ...g,
+          milestones: Array.from(mergedById.values()).sort(
+            (a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id)
+          ),
+        };
+      }),
+    [goals, goalMilestonesByGoal]
+  );
+
   const goalSummaries = useMemo(
-    () => deriveGoalSummaries(goals, effectiveEvents, todayDate),
-    [goals, effectiveEvents, todayDate]
+    () => deriveGoalSummaries(effectiveGoals, effectiveEvents, todayDate),
+    [effectiveGoals, effectiveEvents, todayDate]
   );
   const cashPosition = useMemo(
     () => deriveCashPosition(accountSummaries, goalSummaries),
@@ -613,7 +762,8 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       householdMembers,
       accounts,
       loans,
-      goals,
+      goals: effectiveGoals,
+      goalMilestones,
       obligations,
       scenarios,
       ledgerEvents,
@@ -634,6 +784,7 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       loanNameMap,
       goalNameMap,
       memberNameMap,
+      ensureAuthBooted,
       refreshMembership,
       requestSignOut,
       recordRejectedEvent,
@@ -659,7 +810,8 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       householdMembers,
       accounts,
       loans,
-      goals,
+      effectiveGoals,
+      goalMilestones,
       obligations,
       scenarios,
       ledgerEvents,
@@ -680,6 +832,7 @@ export function OffdueProvider({ children }: { children: ReactNode }) {
       loanNameMap,
       goalNameMap,
       memberNameMap,
+      ensureAuthBooted,
       refreshMembership,
       requestSignOut,
       recordRejectedEvent,

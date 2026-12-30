@@ -13,8 +13,11 @@ import {
 import { JEWELLERY_TYPE_LABELS, type RedemptionStatus } from "@/lib/finance/types";
 import { updateLoanMetadata } from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import { JewelleryIllustration } from "@/components/icons/jewellery-illustrations";
+import { CompletionMoment } from "@/components/ui/completion-badge";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export function GoldLoanDetailView({ loanId }: { loanId: string }) {
@@ -122,13 +125,25 @@ export function GoldLoanDetailView({ loanId }: { loanId: string }) {
         </div>
       </div>
 
-      <section className="card card-gold-accent">
+      {gd?.redemptionStatus === "redeemed" ? (
+        <CompletionMoment
+          label="Jewellery redeemed"
+          detail={loan.closureDate ? `Recorded ${formatShortDate(loan.closureDate)}` : "Verified closure recorded."}
+        />
+      ) : null}
+
+      <SpotlightCard variant="gold">
         <div className="card-head-row">
-          <div>
-            <h2 className="section-title">{gd?.itemName ?? loan.name}</h2>
-            <p className="section-sub">
-              {gd ? JEWELLERY_TYPE_LABELS[gd.jewelleryType] : "Gold loan"} · {loan.lender}
-            </p>
+          <div className="row-start">
+            <span className="jewellery-slot">
+              <JewelleryIllustration type={gd?.jewelleryType ?? "other"} size={50} />
+            </span>
+            <div>
+              <h2 className="section-title">{gd?.itemName ?? loan.name}</h2>
+              <p className="section-sub">
+                {gd ? JEWELLERY_TYPE_LABELS[gd.jewelleryType] : "Gold loan"} · {loan.lender}
+              </p>
+            </div>
           </div>
           <StatusBadge
             label={gd?.redemptionStatus ?? loan.status}
@@ -173,7 +188,7 @@ export function GoldLoanDetailView({ loanId }: { loanId: string }) {
           <div><dt>Interest schedule</dt><dd>{gd?.interestSchedule || "Unknown"}</dd></div>
           <div><dt>Maturity date</dt><dd>{loan.maturityDate ? formatShortDate(loan.maturityDate) : "Unknown"}</dd></div>
         </dl>
-      </section>
+      </SpotlightCard>
 
       <section className="card">
         <h2 className="section-title">Payment history ({summary.paymentEvents.length})</h2>

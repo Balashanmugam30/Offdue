@@ -550,4 +550,92 @@ describe("Checkpoint B & C financial engine invariants", () => {
       expect(addPaise(bank, cash)).toBe(initialSum);
     }
   });
+
+  it("flags concurrent principal overpayment, reversal-of-correction, and malformed event anomalies", () => {
+    const fx = buildSyntheticHouseholdFixture();
+    const events: CanonicalLedgerEvent[] = [
+      ...fx.ledgerEvents,
+      // Reversal targeting a correction (ev-loan-corr)
+      {
+        schemaVersion: 1,
+        eventId: "corr-1",
+        workspaceId: "home",
+        type: "correction",
+        replacementType: "expense",
+        amountPaise: 50_000,
+        actorUid: "synthetic-admin",
+        occurredAt: "2026-12-08T08:00:00.000Z",
+        occurredDate: "2026-12-08",
+        acceptedAt: "2026-12-08T08:00:05.000Z",
+        syncState: "confirmed",
+        accountId: "acc-bank-1",
+        category: "Groceries",
+        referenceEventId: "ev-groceries-dec",
+      },
+      {
+        schemaVersion: 1,
+        eventId: "rev-of-corr",
+        workspaceId: "home",
+        type: "reversal",
+        amountPaise: 50_000,
+        actorUid: "synthetic-admin",
+        occurredAt: "2026-12-09T08:00:00.000Z",
+        occurredDate: "2026-12-09",
+        acceptedAt: "2026-12-09T08:00:05.000Z",
+        syncState: "confirmed",
+        referenceEventId: "corr-1",
+      },
+      // Malformed cross-client event with non-integer amount
+      {
+        schemaVersion: 1,
+        eventId: "bad-ev",
+        workspaceId: "home",
+        type: "expense",
+        amountPaise: Number.NaN,
+        actorUid: "synthetic-admin",
+        occurredAt: "2026-12-10T08:00:00.000Z",
+        occurredDate: "2026-12-10",
+        acceptedAt: "2026-12-10T08:00:05.000Z",
+        syncState: "confirmed",
+        accountId: "acc-bank-1",
+      },
+      // Massive principal payment exceeding verified loan balance
+      {
+        schemaVersion: 1,
+        eventId: "overpay-loan",
+        workspaceId: "home",
+        type: "loan-payment",
+        amountPaise: 99_900_000,
+        actorUid: "synthetic-admin",
+        occurredAt: "2026-12-11T08:00:00.000Z",
+        occurredDate: "2026-12-11",
+        acceptedAt: "2026-12-11T08:00:05.000Z",
+        syncState: "confirmed",
+        accountId: "acc-bank-1",
+        loanId: fx.loans[0]!.loanId,
+        allocation: {
+          principalPaise: 99_900_000,
+          interestPaise: 0,
+          feePaise: 0,
+          otherPaise: 0,
+          unallocatedPaise: 0,
+          status: "allocated",
+        },
+      },
+    ];
+
+    const eff = resolveEffectiveLedgerEvents(events);
+    const bad = eff.find((e) => e.eventId === "bad-ev");
+    expect(bad?.syncState).toBe("reconciliation-required");
+    expect(bad?.amountPaise).toBe(0);
+    expect(bad?.flags).toContain("schema-anomaly-review");
+
+    const revCorr = eff.find((e) => e.eventId === "rev-of-corr");
+    expect(revCorr?.flags).toContain("reversal-of-correction");
+
+    const loanSummaries = deriveLoanSummaries(fx.loans, eff);
+    const overpaid = loanSummaries.find((l) => l.loan.loanId === fx.loans[0]!.loanId);
+    expect(overpaid?.hasReconciliationFlag).toBe(true);
+    expect(overpaid?.outstandingPrincipalPaise ?? 0).toBeLessThan(0);
+  });
 });

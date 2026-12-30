@@ -5,7 +5,10 @@ import { Gem, Plus } from "lucide-react";
 import { formatShortDate, formatWeight } from "@/lib/finance/primitives";
 import { JEWELLERY_TYPE_LABELS } from "@/lib/finance/types";
 import { useOffdue } from "@/components/auth-provider";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
+import { JewelleryIllustration } from "@/components/icons/jewellery-illustrations";
 import { MoneyValue } from "@/components/ui/money-value";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export function GoldVaultView() {
@@ -18,7 +21,7 @@ export function GoldVaultView() {
       </div>
 
       <section className="grid">
-        <article className="card card-gold-accent">
+        <SpotlightCard variant="gold">
           <div className="metric-label">
             <span>Pledged principal outstanding</span>
             <Gem size={16} aria-hidden="true" />
@@ -35,7 +38,7 @@ export function GoldVaultView() {
           <div className="metric-note">
             Total weight: {goldVaultSummary.totalWeightMg > 0 ? formatWeight(goldVaultSummary.totalWeightMg, "sovereign") : "0 g"}
           </div>
-        </article>
+        </SpotlightCard>
 
         <article className="card">
           <div className="metric-label"><span>Estimated interest reserve</span></div>
@@ -68,7 +71,7 @@ export function GoldVaultView() {
         <div className="card-head-row">
           <div>
             <h2 className="section-title">Pledged jewellery items</h2>
-            <p className="section-sub">Prompt 02 adds custom jewellery icons and morphing card transitions.</p>
+            <p className="section-sub">Track weight, purity, verified lender quotes, and redemption status.</p>
           </div>
           <button
             type="button"
@@ -81,9 +84,12 @@ export function GoldVaultView() {
         </div>
 
         {goldVaultSummary.goldLoans.length === 0 ? (
-          <div className="empty">
-            <strong>Gold Vault is empty</strong>
-            Use Add loan and choose loan type &ldquo;Gold loan&rdquo; to track pledged chains, rings, earrings, bracelets, or other jewellery.
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="no-gold-pledges" size={72} />
+            <div>
+              <strong>Gold Vault is empty</strong>
+              Use Add loan and choose loan type &ldquo;Gold loan&rdquo; to track pledged chains, rings, earrings, bracelets, or other jewellery.
+            </div>
           </div>
         ) : (
           <div className="grid-cards mt-16">
@@ -93,13 +99,18 @@ export function GoldVaultView() {
                 <Link
                   key={gl.loan.loanId}
                   href={`/gold-vault/${encodeURIComponent(gl.loan.loanId)}`}
-                  className="subcard subcard-gold subcard-link"
+                  className="subcard subcard-gold subcard-link row-enter"
                 >
                   <div className="card-head-row">
-                    <div>
-                      <strong>{gd?.itemName ?? gl.loan.name}</strong>
-                      <div className="muted small-text">
-                        {gd ? JEWELLERY_TYPE_LABELS[gd.jewelleryType] : "Gold loan"} · {gl.loan.lender}
+                    <div className="row-start">
+                      <span className="jewellery-slot">
+                        <JewelleryIllustration type={gd?.jewelleryType ?? "other"} size={48} />
+                      </span>
+                      <div>
+                        <strong>{gd?.itemName ?? gl.loan.name}</strong>
+                        <div className="muted small-text">
+                          {gd ? JEWELLERY_TYPE_LABELS[gd.jewelleryType] : "Gold loan"} · {gl.loan.lender}
+                        </div>
                       </div>
                     </div>
                     <StatusBadge

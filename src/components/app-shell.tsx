@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   BarChart3,
   CalendarDays,
@@ -65,9 +65,34 @@ function isRouteActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+const MOBILE_SLOT_INDEX: Record<string, number> = {
+  "/today": 0,
+  "/": 0,
+  "/money": 1,
+  "/loans": 3,
+  "/family": 4,
+};
+
+function mobileActiveSlot(pathname: string): number {
+  for (const [prefix, idx] of Object.entries(MOBILE_SLOT_INDEX)) {
+    if (prefix === "/" && pathname === "/") return 0;
+    if (prefix !== "/" && (pathname === prefix || pathname.startsWith(`${prefix}/`))) return idx;
+  }
+  return -1;
+}
+
 function SidebarNav({ pathname }: { pathname: string }) {
+  const activeIdx = PRIMARY_NAV.findIndex(({ href }) => isRouteActive(pathname, href));
   return (
     <nav className="nav" aria-label="Main navigation">
+      <span
+        className="nav-indicator"
+        aria-hidden="true"
+        style={{
+          opacity: activeIdx >= 0 ? 1 : 0,
+          transform: `translateY(${Math.max(0, activeIdx) * 44}px)`,
+        }}
+      />
       {PRIMARY_NAV.map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
@@ -136,8 +161,13 @@ function AppShellInner({
     toasts,
     dismissToast,
     openQuickAdd,
+    ensureAuthBooted,
     requestSignOut,
   } = useOffdue();
+
+  useEffect(() => {
+    if (requireAuth) void ensureAuthBooted();
+  }, [ensureAuthBooted, requireAuth]);
 
   const theme = useSyncExternalStore(
     subscribePreferences,
@@ -291,7 +321,7 @@ function AppShellInner({
     <div className="app" data-display-mode={displayMode}>
       <aside className="sidebar" aria-label="Workspace sidebar">
         <Link href="/today" className="brand">
-          <BrandMark size={34} />
+          <BrandMark size={34} animateOnMount />
           <span>offdue</span>
         </Link>
         <div className="workspace">
@@ -424,6 +454,19 @@ function AppShellInner({
       </main>
 
       <nav className="mobile-nav" aria-label="Primary mobile navigation">
+        {(() => {
+          const slot = mobileActiveSlot(pathname);
+          return (
+            <span
+              className="mobile-nav-indicator"
+              aria-hidden="true"
+              style={{
+                opacity: slot >= 0 ? 1 : 0,
+                transform: `translateX(${Math.max(0, slot) * 100}%)`,
+              }}
+            />
+          );
+        })()}
         <Link href="/today" aria-current={isRouteActive(pathname, "/today") ? "page" : undefined}>
           <Home size={19} aria-hidden="true" />
           <span>Today</span>

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 const port = Number(process.env.OFFDUE_TEST_PORT || "3000");
 const baseUrl = `http://127.0.0.1:${port}`;
@@ -64,7 +64,7 @@ try {
   exitCode = 1;
 } finally {
   if (isWin && server.pid) {
-    spawn("taskkill", ["/pid", String(server.pid), "/t", "/f"], { stdio: "ignore" });
+    spawnSync("taskkill", ["/pid", String(server.pid), "/t", "/f"], { stdio: "ignore" });
   } else {
     server.kill("SIGTERM");
   }

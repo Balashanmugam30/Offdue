@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 48" fill="none" role="img" aria-label="offdue">
+  <rect width="48" height="48" rx="13" fill="#1D7347"/>
+  <path d="M35.9 19.1A12.8 12.8 0 1 1 29.4 12.5" stroke="#CDEEDB" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M17.6 24.6L22.2 29.2L35.9 15.5" stroke="#FDFDFC" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="35.9" cy="15.5" r="1.7" fill="#A8D99A"/>
+  <text x="60" y="32.5" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.9" fill="#131A15">offdue</text>
+</svg>

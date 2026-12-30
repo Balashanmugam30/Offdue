@@ -8,14 +8,19 @@ import {
   formatShortDate,
   newEventId,
 } from "@/lib/finance/primitives";
-import { updateGoalMetadata } from "@/lib/firebase/repository";
+import {
+  createGoalMilestone,
+  removeGoalMilestone,
+  updateGoalMetadata,
+} from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import { CompletionMoment } from "@/components/ui/completion-badge";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export function GoalDetailView({ goalId }: { goalId: string }) {
-  const { client, workspaceId, goalSummaries, openQuickAdd, pushToast } = useOffdue();
+  const { client, user, isAdmin, workspaceId, goalSummaries, goalMilestones, openQuickAdd, pushToast } = useOffdue();
 
   const summary = useMemo(
     () => goalSummaries.find((g) => g.goal.goalId === goalId),
@@ -44,14 +49,10 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
 
   const handleAddMilestone = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!client || busy) return;
+    if (!client || !user || busy) return;
     setMsError(null);
     if (!msLabel.trim() || !msAmount.trim()) {
       setMsError("Milestone label and amount are required.");
-      return;
-    }
-    if (goal.milestones.length >= 12) {
-      setMsError("Up to 12 milestones are supported per goal.");
       return;
     }
     setBusy(true);
@@ -62,18 +63,13 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
         setBusy(false);
         return;
       }
-      const nextMilestones = [
-        ...goal.milestones,
-        {
-          id: newEventId(),
-          label: msLabel.trim(),
-          amountPaise,
-          dueDate: msDate,
-          paidEventId: "",
-        },
-      ];
-      const res = await updateGoalMetadata(client.db, workspaceId, goalId, {
-        milestones: nextMilestones,
+      // Write to normalized milestones subcollection so EVERY milestone is rules-validated.
+      const res = await createGoalMilestone(client.db, workspaceId, goalId, user.uid, {
+        milestoneId: newEventId(),
+        label: msLabel.trim(),
+        amountPaise,
+        dueDate: msDate,
+        paidEventId: "",
       });
       setBusy(false);
       if (!res.ok) {
@@ -84,12 +80,25 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
       setMsLabel("");
       setMsAmount("");
       setMsDate("");
-      pushToast("positive", "Milestone added to goal.");
+      pushToast("positive", "Milestone added (validated subcollection record).");
     } catch (err) {
       setMsError(err instanceof Error ? err.message : "Invalid amount.");
       setBusy(false);
     }
   };
+
+  const handleDeleteSubMilestone = async (milestoneId: string) => {
+    if (!client || !isAdmin || busy) return;
+    setBusy(true);
+    const res = await removeGoalMilestone(client.db, workspaceId, goalId, milestoneId);
+    setBusy(false);
+    if (!res.ok) pushToast("danger", res.message);
+    else pushToast("neutral", "Milestone removed.");
+  };
+
+  const subMilestoneIds = new Set(
+    goalMilestones.filter((m) => m.goalId === goalId).map((m) => m.milestoneId)
+  );
 
   const toggleGoalComplete = async () => {
     if (!client || busy) return;
@@ -130,6 +139,13 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
           </button>
         </div>
       </div>
+
+      {goal.status === "completed" ? (
+        <CompletionMoment
+          label="Savings goal marked complete"
+          detail={goal.name}
+        />
+      ) : null}
 
       <section className="card">
         <div className="card-head-row">
@@ -178,8 +194,8 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
         <article className="card">
           <div className="card-head-row">
             <div>
-              <h2 className="section-title">Payment milestones ({goal.milestones.length}/12)</h2>
-              <p className="section-sub">Supports multiple tuition terms or staged expenses.</p>
+              <h2 className="section-title">Payment milestones ({goal.milestones.length})</h2>
+              <p className="section-sub">New milestones are stored individually in a rules-validated subcollection.</p>
             </div>
             <button type="button" className="pill" onClick={() => setMsOpen(true)}>
               <Plus size={15} aria-hidden="true" />
@@ -202,6 +218,16 @@ export function GoalDetailView({ goalId }: { goalId: string }) {
                       label={ms.paidEventId ? "Paid" : "Planned"}
                       tone={ms.paidEventId ? "positive" : "pending"}
                     />
+                    {isAdmin && subMilestoneIds.has(ms.id) ? (
+                      <button
+                        type="button"
+                        className="pill"
+                        disabled={busy}
+                        onClick={() => void handleDeleteSubMilestone(ms.id)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ))}

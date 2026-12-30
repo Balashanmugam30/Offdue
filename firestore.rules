@@ -19,26 +19,36 @@ rules_version = '2';
 //    - Strict key allowlists/required keys, CEL types, enum membership,
 //      safe integer paise bounds, string/list size bounds (DoS defense),
 //      immutable IDs/ownership/createdAt, server timestamp equality,
-//      cross-document existence checks via `existsAfter()` on ledger refs,
-//      and loan payment allocation component sums.
+//      and cross-document existence checks via `existsAfter()` on refs.
+//    - Normalized `goals/{goalId}/milestones/{milestoneId}` subcollection
+//      validating every milestone document completely (incl. optional
+//      `paidEventId` existence in `ledgerEvents` and parent goal existence
+//      on create; admin-only delete).
+//    - Required reference completeness on BOTH normal events and
+//      `correction` events (via effective type = `replacementType`).
+//    - Balanced double-entry `postings` (list size 0 or 2..4; exact
+//      `debitSum == creditSum && debitSum > 0`).
+//    - Loan payment `allocation` 5-component sum == `amountPaise`.
+//    - Verified loan closure evidence when `status == 'closed'`
+//      (non-empty `closureDate`, non-blank `closureNote`, and
+//      `verificationStatus == 'verified'`).
+//    - Calendar date shape rejecting impossible months/days including
+//      02-30, 02-31, 04-31, 06-31, 09-31, and 11-31.
 //    - No mutable stored balances on `accounts` or `goals`.
 //
-// 2. App-enforced deterministic invariants (cannot be enforced purely
-//    in Firestore Security Rules on Spark plan without Cloud Functions):
-//    - Aggregate household/account balances and goal net earmarks
-//      (computed by deterministic replay of `ledgerEvents`).
+// 2. Remaining true Spark-plan / app-enforced invariants (cannot be
+//    enforced purely in Firestore Security Rules without Cloud Functions):
+//    - Aggregate household/account balances and goal net earmarks across
+//      unbounded `ledgerEvents` queries (computed by deterministic replay).
 //    - Concurrent offline overspend prevention and reconciliation flags.
-//    - Full logical calendar-date validity (e.g., Feb 30 / leap years).
-//    - Full validation of `goals.milestones[3..11]` (rules bound list
-//      length <= 12 and validate indices 0..2 to stay safely under
-//      Firestore's 1,000-expression runtime evaluation limit; app Zod
-//      `goalInputSchema` validates every milestone entry).
 //    - Duplicate reversal / multi-correction chain conflict detection
 //      across collection queries.
-//    - Double-entry debit == credit balance across `postings` entries and
-//      correction `replacementType` required-reference completeness.
+//    - Exact leap-year Feb 29 validity (e.g., 2026-02-29 vs 2024-02-29).
+//    - Legacy embedded `goals.milestones[3..11]` (kept `size() <= 12` with
+//      indices `0..2` validated for Prompt 01 fixture compatibility; all
+//      new Prompt 02 milestones MUST use the normalized
+//      `goals/{goalId}/milestones/{milestoneId}` subcollection).
 //    - Outstanding principal cap check on `loan-payment` allocations.
-//    - `closureDate` requirement when marking a loan `closed`.
 //    - Historical `occurredAt` is intentionally NOT restricted to
 //      `request.time` because occurrence time differs from server
 //      acceptance time (`acceptedAt == request.time`).
@@ -48,8 +58,9 @@ rules_version = '2';
 //    - Provisioning, activating/deactivating, changing role, or removing
 //      `workspaces/{workspaceId}/members/{uid}` (keep paired with the
 //      parent workspace document).
-//    - Hard-deleting non-scenario records (all client deletes except
-//      `scenarios` are denied).
+//    - Hard-deleting non-scenario, non-milestone records (only `scenarios`
+//      by admin/creator and `goals/{goalId}/milestones` by admin allow
+//      client delete).
 //
 // ASSUMED DATA MODEL
 // ------------------
@@ -85,13 +96,22 @@ rules_version = '2';
 //   Client read: active member. Create: active member. Update: admin. Delete: denied.
 //   Required (26) + optional goldDetails (only when loanType == 'gold'; strict
 //     11-key map). Immutable: schemaVersion, loanId, workspaceId, loanType,
-//     createdBy, createdAt.
+//     createdBy, createdAt. Closing requires closureDate != '', non-blank
+//     closureNote, and verificationStatus == 'verified'.
 //
 // Collection: workspaces/{workspaceId}/goals/{goalId}
 //   Client read/create/update: active member. Delete: denied.
 //   No mutable allocatedPaise field allowed.
-//   Required (15): milestones is list size <= 12 (indices 0..2 validated here;
-//     all entries validated in app Zod).
+//   Required (15): legacy `milestones` list size <= 12 (indices 0..2 validated
+//     here for backwards compatibility; Prompt 02 uses subcollection below).
+//
+// Subcollection: workspaces/{workspaceId}/goals/{goalId}/milestones/{milestoneId}
+//   Client read/create/update: active member. Delete: admin only.
+//   Required (11): schemaVersion (1, immutable), milestoneId (== id, immutable),
+//     goalId (== path, immutable), workspaceId (== path, immutable),
+//     label (1..80), amountPaise (safe pos int >= 1), dueDate (optional date),
+//     paidEventId (0..100; non-empty must existAfter in ledgerEvents),
+//     createdBy (immutable), createdAt (immutable), updatedAt.
 //
 // Collection: workspaces/{workspaceId}/obligations/{obligationId}
 //   Client read/create/update: active member. Delete: denied. Required (18).
@@ -108,7 +128,8 @@ rules_version = '2';
 //     acceptedAt (timestamp == request.time).
 //   Optional (14): accountId, toAccountId, loanId, goalId, obligationId,
 //     householdMemberId, category, notes, referenceEventId, replacementType,
-//     paymentMode, allocation, postings (list size <= 4), clientCreatedAtMs.
+//     paymentMode, allocation, postings (size 0 or 2..4, balanced),
+//     clientCreatedAtMs.
 // =====================================================================
 
 service cloud.firestore {
@@ -158,11 +179,12 @@ service cloud.firestore {
       return v is string && v.size() >= minLen && v.size() <= maxLen;
     }
 
-    // Validates YYYY-MM-DD shape with month 01-12 and day 01-31.
-    // Exact calendar-day validity (leap years / Feb 30) is enforced in app Zod.
+    // Validates YYYY-MM-DD rejecting impossible months/days (02-30, 02-31,
+    // 04-31, 06-31, 09-31, 11-31). Exact leap-year Feb 29 check stays in app Zod.
     function isOptionalDateStr(v) {
-      return v is string && (v == '' || (v.size() == 10
-        && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')));
+      return v is string && (v == '' || v.matches(
+        '^[0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-9]))$'
+      ));
     }
 
     function isIdMatch(v, id) {
@@ -267,6 +289,11 @@ service cloud.firestore {
         && d.verificationStatus in ['verified', 'provisional', 'unknown']
         && isOptionalDateStr(d.closureDate)
         && isBoundedString(d.closureNote, 0, 300)
+        && (d.status != 'closed' || (
+          d.closureDate != ''
+          && d.closureNote.trim().size() > 0
+          && d.verificationStatus == 'verified'
+        ))
         && isBoundedString(d.notes, 0, 500)
         && (!('goldDetails' in d) || (d.loanType == 'gold' && isValidGoldDetails(d.goldDetails)))
         && isBoundedString(d.createdBy, 1, 128)
@@ -274,6 +301,7 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
 
+    // Legacy embedded milestone validator (Prompt 01 compatibility).
     function isValidGoalMilestone(m) {
       return m is map && m.size() == 5
         && m.keys().hasOnly(['id', 'label', 'amountPaise', 'dueDate', 'paidEventId'])
@@ -282,6 +310,30 @@ service cloud.firestore {
         && isSafePosInt(m.amountPaise)
         && isOptionalDateStr(m.dueDate)
         && isBoundedString(m.paidEventId, 0, 100);
+    }
+
+    // Normalized milestone subcollection validator (Prompt 02: every milestone validated).
+    function isValidSubGoalMilestone(d, workspaceId, goalId, milestoneId) {
+      let keys = [
+        'schemaVersion', 'milestoneId', 'goalId', 'workspaceId', 'label',
+        'amountPaise', 'dueDate', 'paidEventId', 'createdBy', 'createdAt', 'updatedAt'
+      ];
+      return d.size() == 11 && d.keys().hasOnly(keys)
+        && d.schemaVersion is int && d.schemaVersion == 1
+        && isIdMatch(d.milestoneId, milestoneId)
+        && isIdMatch(d.goalId, goalId)
+        && isIdMatch(d.workspaceId, workspaceId)
+        && isBoundedString(d.label, 1, 80)
+        && isSafePosInt(d.amountPaise)
+        && isOptionalDateStr(d.dueDate)
+        && d.paidEventId is string && d.paidEventId.size() <= 100
+        && (d.paidEventId == '' || (
+          d.paidEventId.matches('^[^/]{1,100}$')
+          && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/ledgerEvents/$(d.paidEventId))
+        ))
+        && isBoundedString(d.createdBy, 1, 128)
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
     }
 
     function isValidGoal(d, workspaceId, goalId) {
@@ -302,8 +354,9 @@ service cloud.firestore {
         && isBoundedString(d.responsibleMemberId, 0, 80)
         && isBoundedString(d.linkedAccountId, 0, 80)
         && d.status in ['active', 'completed', 'paused', 'archived']
-        // Rules bound list size <= 12 and validate indices 0..2 to stay safely
-        // below the 1,000-expression runtime limit; app Zod validates all entries.
+        // Legacy embedded array retained for Prompt 01 compatibility (size <= 12,
+        // indices 0..2 validated here); new Prompt 02 milestones live in the
+        // normalized goals/{goalId}/milestones/{milestoneId} subcollection.
         && d.milestones is list && d.milestones.size() <= 12
         && (d.milestones.size() < 1 || isValidGoalMilestone(d.milestones[0]))
         && (d.milestones.size() < 2 || isValidGoalMilestone(d.milestones[1]))
@@ -370,55 +423,69 @@ service cloud.firestore {
     }
 
     // Note: Firestore itself rejects '.', '..', and '__.*__' document IDs.
-    // All ledger-event validation stays flat (no deeply nested helper frames)
-    // to stay well under Firestore's 1,000-expression runtime limit even when
-    // all 23 optional/required fields and 5 existsAfter() refs are present.
+    // All ledger-event validation stays flat to remain safely under Firestore's
+    // 1,000-expression runtime limit even with all 23 keys, 5 existsAfter() refs,
+    // allocation, and 4 balanced postings populated simultaneously.
     function isValidAllocation(a, amountPaise) {
       // Safe against 64-bit signed int overflow: 5 * 9007199254740991 < 4.6e16 << 9.2e18.
-      // size()==6 plus explicit validation of all 6 keys is equivalent to hasOnly+hasAll
-      // (missing keys fail closed).
+      // size()==6 plus explicit validation of all 6 keys is equivalent to hasOnly+hasAll.
       let max = 9007199254740991;
+      let pr = a.principalPaise;
+      let ir = a.interestPaise;
+      let fr = a.feePaise;
+      let or = a.otherPaise;
+      let ur = a.unallocatedPaise;
       return a is map && a.size() == 6
-        && a.principalPaise is int && a.principalPaise >= 0 && a.principalPaise <= max
-        && a.interestPaise is int && a.interestPaise >= 0 && a.interestPaise <= max
-        && a.feePaise is int && a.feePaise >= 0 && a.feePaise <= max
-        && a.otherPaise is int && a.otherPaise >= 0 && a.otherPaise <= max
-        && a.unallocatedPaise is int && a.unallocatedPaise >= 0 && a.unallocatedPaise <= max
-        && (a.principalPaise + a.interestPaise + a.feePaise + a.otherPaise + a.unallocatedPaise) == amountPaise
+        && pr is int && pr >= 0 && pr <= max
+        && ir is int && ir >= 0 && ir <= max
+        && fr is int && fr >= 0 && fr <= max
+        && or is int && or >= 0 && or <= max
+        && ur is int && ur >= 0 && ur <= max
+        && (pr + ir + fr + or + ur) == amountPaise
         && a.status in ['allocated', 'unallocated', 'reconciliation-required'];
     }
 
-    function isValidPosting(p) {
-      let a = p.get('ledgerAccount', '');
-      let n = p.get('amountPaise', -1);
+    // Returns signed delta (+amount for debit, -amount for credit) when valid,
+    // or null when invalid (missing/extra keys, bad types/bounds/side/account).
+    function pAmt(p) {
+      let s = p.side;
+      let n = p.amountPaise;
       return p is map && p.size() == 3
-        && p.get('side', '') in ['debit', 'credit']
-        && a is string && a.matches('^.{1,100}$')
-        && n is int && n >= 0 && n <= 9007199254740991;
+        && p.ledgerAccount is string && p.ledgerAccount.matches('^.{1,100}$')
+        && n is int && n >= 0 && n <= 9007199254740991
+        ? (s == 'debit' ? n : (s == 'credit' ? -n : null))
+        : null;
+    }
+
+    // Proof (non-negative amounts, side in {debit, credit}):
+    //   sum(signed) == 0  AND  any signed != 0
+    //   <=> debitSum == creditSum  AND  debitSum > 0.
+    // Max magnitude <= 4 * 9007199254740991 (~3.6e16 << 9.2e18 64-bit signed int max).
+    function checkBal(a0, a1, a2, a3) {
+      return a0 is int && a1 is int && a2 is int && a3 is int
+        && (a0 + a1 + a2 + a3) == 0
+        && (a0 != 0 || a1 != 0 || a2 != 0 || a3 != 0);
     }
 
     function isValidPostings(ps) {
-      let sz = ps.size();
-      return ps is list && sz <= 4
-        && (sz < 1 || isValidPosting(ps[0]))
-        && (sz < 2 || isValidPosting(ps[1]))
-        && (sz < 3 || isValidPosting(ps[2]))
-        && (sz < 4 || isValidPosting(ps[3]));
+      let sz = ps is list ? ps.size() : -1;
+      return sz == 0 || (
+        sz >= 2 && sz <= 4
+        && checkBal(pAmt(ps[0]), pAmt(ps[1]), sz > 2 ? pAmt(ps[2]) : 0, sz > 3 ? pAmt(ps[3]) : 0)
+      );
     }
 
     function isValidLedgerEvent(d, workspaceId, eventId) {
       let max = 9007199254740991;
-      let k = d.keys();
-      return k.hasOnly([
+      let effType = d.type == 'correction' ? d.get('replacementType', '') : d.type;
+      // All 9 required fields are explicitly accessed below (missing keys fail closed),
+      // so hasOnly([23]) enforces both no unknown keys and required-field presence.
+      return d.keys().hasOnly([
           'schemaVersion', 'eventId', 'workspaceId', 'type', 'amountPaise',
           'actorUid', 'occurredAt', 'occurredDate', 'acceptedAt', 'accountId',
           'toAccountId', 'loanId', 'goalId', 'obligationId', 'householdMemberId',
           'category', 'notes', 'referenceEventId', 'replacementType',
           'paymentMode', 'allocation', 'postings', 'clientCreatedAtMs'
-        ])
-        && k.hasAll([
-          'schemaVersion', 'eventId', 'workspaceId', 'type', 'amountPaise',
-          'actorUid', 'occurredAt', 'occurredDate', 'acceptedAt'
         ])
         && d.schemaVersion is int && d.schemaVersion == 1
         && d.eventId == eventId && d.eventId.size() <= 100
@@ -432,7 +499,9 @@ service cloud.firestore {
         && d.actorUid == request.auth.uid
         && d.occurredAt is timestamp
         && d.occurredDate is string
-        && d.occurredDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.occurredDate.matches(
+          '^[0-9]{4}-((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|1[0-9]|2[0-9]))$'
+        )
         && d.acceptedAt == request.time
         && (!('accountId' in d) || (
           d.accountId is string && d.accountId.matches('^[^/]{1,80}$')
@@ -458,9 +527,10 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/ledgerEvents/$(d.referenceEventId))
         ))
         && (d.type != 'correction' || 'replacementType' in d)
-        && (d.type != 'transfer' || (
-          'accountId' in d && 'toAccountId' in d && d.accountId != d.toAccountId
-        ))
+        && (effType in ['goal-allocation', 'goal-withdrawal', 'reversal'] || 'accountId' in d)
+        && (effType != 'transfer' || 'toAccountId' in d)
+        && (!(effType in ['loan-payment', 'loan-disbursement']) || 'loanId' in d)
+        && (!(effType in ['goal-allocation', 'goal-withdrawal']) || 'goalId' in d)
         && (!('obligationId' in d) || (d.obligationId is string && d.obligationId.matches('^.{1,80}$')))
         && (!('householdMemberId' in d) || (d.householdMemberId is string && d.householdMemberId.matches('^.{1,80}$')))
         && (!('category' in d) || (d.category is string && d.category.matches('^.{1,60}$')))
@@ -564,6 +634,23 @@ service cloud.firestore {
           ])
           && request.resource.data.updatedAt == request.time;
         allow delete: if false;
+
+        match /milestones/{milestoneId} {
+          allow read: if isActiveMember(workspaceId);
+          allow create: if isActiveMember(workspaceId)
+            && existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/goals/$(goalId))
+            && isValidSubGoalMilestone(request.resource.data, workspaceId, goalId, milestoneId)
+            && request.resource.data.createdBy == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+          allow update: if isActiveMember(workspaceId)
+            && isValidSubGoalMilestone(request.resource.data, workspaceId, goalId, milestoneId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'label', 'amountPaise', 'dueDate', 'paidEventId', 'updatedAt'
+            ])
+            && request.resource.data.updatedAt == request.time;
+          allow delete: if isAdmin(workspaceId);
+        }
       }
 
       match /obligations/{obligationId} {

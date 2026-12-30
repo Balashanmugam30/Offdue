@@ -37,7 +37,11 @@ Reference structure: Fernly Project Dashboard by Code and Chill (`https://21st.d
 - Focus rings: `3px solid var(--focus-ring)` with `2px` offset.
 - Easing curve: `cubic-bezier(0.22, 1, 0.36, 1)` (transitioning only color, border, background, opacity, transform).
 
-## Brand Assets (`public/icons/`)
-- Provisional original incomplete circular progress arc + checkmark mark (`BrandMark` component and `scripts/generate-pwa-icons.mjs`).
+## Brand Assets (`public/icons/` & `public/brand/`)
+- Final original incomplete circular progress arc + ascending completion stroke + botanical illumination node (`BrandMark` component with M03 non-blocking draw animation, `scripts/generate-pwa-icons.mjs` 2× supersampled anti-aliased PNG generator).
+- Brand lockups: `offdue-mark.svg`, `offdue-mark-mono.svg`, `offdue-mark-dark.svg`, `offdue-wordmark-light.svg`, `offdue-wordmark-dark.svg`, plus `docs/design/BRAND_GUIDELINES.md`.
 - Generated PNGs: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, plus `icon.svg`.
-- Final custom logo, custom category icons, jewellery icons, empty-state illustrations, and motion choreography (`M01`–`M18`) belong to Master Prompt 02.
+- Original custom icon system (`src/components/icons/category-icons.tsx`): 22 uniform 24×24 SVG domain icons (`DomainIcon`).
+- Original Gold Vault illustrations (`src/components/icons/jewellery-illustrations.tsx`): 5 champagne-gold dimensional jewellery SVGs (`chain`, `ring`, `earrings`, `bracelet`, `other`).
+- Original empty/milestone illustrations (`src/components/icons/empty-illustrations.tsx`): 10 geometric botanical SVGs.
+- Full lighting system: deep-forest hero material (`--forest-material`), ambient radial fields, desktop pointer-responsive `SpotlightCard` (M16, static on touch), and full `M01`–`M18` motion choreography documented in `docs/design/MOTION_INVENTORY.md`.

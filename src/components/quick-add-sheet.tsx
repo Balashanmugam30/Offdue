@@ -2,15 +2,6 @@
 
 import { useRef, useState } from "react";
 import {
-  ArrowDownLeft,
-  ArrowLeftRight,
-  ArrowUpRight,
-  Landmark,
-  PiggyBank,
-  PlusCircle,
-  Wallet,
-} from "lucide-react";
-import {
   decimalRupeesToPaise,
   gramsToMilligrams,
   newEventId,
@@ -30,6 +21,7 @@ import {
 } from "@/lib/finance/types";
 import { createLedgerEventIdempotent, createLoan } from "@/lib/firebase/repository";
 import { useOffdue } from "./auth-provider";
+import { DomainIcon, type CategoryIconId } from "./icons/category-icons";
 import { Modal } from "./ui/modal";
 
 type QuickAction =
@@ -45,15 +37,15 @@ const ACTION_OPTIONS: Array<{
   id: QuickAction;
   label: string;
   desc: string;
-  icon: typeof ArrowDownLeft;
+  icon: CategoryIconId;
 }> = [
-  { id: "expense", label: "Record expense", desc: "Household spending", icon: ArrowUpRight },
-  { id: "income", label: "Record income", desc: "Salary, pension, contribution", icon: ArrowDownLeft },
-  { id: "transfer", label: "Transfer money", desc: "Move between accounts", icon: ArrowLeftRight },
-  { id: "loan-payment", label: "Loan payment", desc: "Principal, interest & fees", icon: Landmark },
-  { id: "add-loan", label: "Add loan", desc: "Track personal, home or gold", icon: PlusCircle },
-  { id: "goal-allocation", label: "Allocate savings", desc: "Earmark cash for a goal", icon: PiggyBank },
-  { id: "goal-withdrawal", label: "Goal withdrawal", desc: "Release earmarked funds", icon: Wallet },
+  { id: "expense", label: "Record expense", desc: "Household spending", icon: "groceries" },
+  { id: "income", label: "Record income", desc: "Salary, pension, contribution", icon: "income" },
+  { id: "transfer", label: "Transfer money", desc: "Move between accounts", icon: "transfer" },
+  { id: "loan-payment", label: "Loan payment", desc: "Principal, interest & fees", icon: "repayment" },
+  { id: "add-loan", label: "Add loan", desc: "Track personal, home or gold", icon: "personal-loan" },
+  { id: "goal-allocation", label: "Allocate savings", desc: "Earmark cash for a goal", icon: "savings" },
+  { id: "goal-withdrawal", label: "Goal withdrawal", desc: "Release earmarked funds", icon: "cash" },
 ];
 
 export function QuickAddSheet() {
@@ -111,7 +103,17 @@ function QuickAddSheetInner({
   const [category, setCategory] = useState(
     () =>
       quickAddPreset?.category ??
-      (quickAddPreset?.action === "income" ? INCOME_CATEGORIES[0] : EXPENSE_CATEGORIES[0])
+      (quickAddPreset?.action === "income"
+        ? INCOME_CATEGORIES[0]
+        : quickAddPreset?.action === "transfer"
+          ? "Transfer"
+          : quickAddPreset?.action === "loan-payment"
+            ? "Loan repayment"
+            : quickAddPreset?.action === "goal-allocation"
+              ? "Savings allocation"
+              : quickAddPreset?.action === "goal-withdrawal"
+                ? "Goal withdrawal"
+                : EXPENSE_CATEGORIES[0])
   );
   const [customCategory, setCustomCategory] = useState("");
   const [notes, setNotes] = useState(() => quickAddPreset?.notes ?? "");
@@ -146,6 +148,24 @@ function QuickAddSheetInner({
 
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const isDirty = Boolean(
+    amount.trim() ||
+      notes.trim() ||
+      loanName.trim() ||
+      lender.trim() ||
+      goldItemName.trim()
+  );
+
+  const handleRequestClose = () => {
+    if (action && isDirty && !submitting && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    setConfirmDiscard(false);
+    closeQuickAdd();
+  };
 
   // Stable event ID kept across uncertain network retries (prevents duplicates!)
   const stableEventIdRef = useRef<string | null>(null);
@@ -162,8 +182,14 @@ function QuickAddSheetInner({
     stableEventIdRef.current = newEventId();
     setAction(next);
     setError(null);
+    setCustomCategory("");
     if (next === "income") setCategory(INCOME_CATEGORIES[0]);
-    if (next === "expense") setCategory(EXPENSE_CATEGORIES[0]);
+    else if (next === "expense") setCategory(EXPENSE_CATEGORIES[0]);
+    else if (next === "transfer") setCategory("Transfer");
+    else if (next === "loan-payment") setCategory("Loan repayment");
+    else if (next === "goal-allocation") setCategory("Savings allocation");
+    else if (next === "goal-withdrawal") setCategory("Goal withdrawal");
+    else setCategory("");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -451,7 +477,7 @@ function QuickAddSheetInner({
   return (
     <Modal
       open={quickAddOpen}
-      onClose={closeQuickAdd}
+      onClose={handleRequestClose}
       title={action ? ACTION_OPTIONS.find((a) => a.id === action)?.label ?? "Add entry" : "Add to your workspace"}
       description={
         action
@@ -460,9 +486,29 @@ function QuickAddSheetInner({
       }
       variant="sheet"
     >
+      {confirmDiscard ? (
+        <div className="alert alert-warn" role="alert" style={{ marginBottom: 12 }}>
+          <span>Discard unsaved entry details?</span>
+          <div className="action-row">
+            <button type="button" className="pill" onClick={() => setConfirmDiscard(false)}>
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() => {
+                setConfirmDiscard(false);
+                closeQuickAdd();
+              }}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      ) : null}
       {!action ? (
         <div className="quick-action-grid">
-          {ACTION_OPTIONS.map(({ id, label, desc, icon: Icon }) => (
+          {ACTION_OPTIONS.map(({ id, label, desc, icon }) => (
             <button
               key={id}
               type="button"
@@ -470,7 +516,7 @@ function QuickAddSheetInner({
               onClick={() => handleSelectAction(id)}
             >
               <span className="quick-action-icon">
-                <Icon size={18} aria-hidden="true" />
+                <DomainIcon name={icon} size={18} />
               </span>
               <span>
                 <strong>{label}</strong>

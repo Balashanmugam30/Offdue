@@ -12,6 +12,12 @@ import {
 } from "@/lib/finance/types";
 import { createAccountWithOpeningBalance } from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import {
+  accountTypeIconName,
+  categoryIconName,
+  DomainIcon,
+} from "@/components/icons/category-icons";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -187,11 +193,14 @@ export function MoneyView() {
         </div>
 
         {accountSummaries.length === 0 ? (
-          <div className="empty">
-            <strong>No accounts yet</strong>
-            {isAdmin
-              ? "Create a cash, bank, UPI-linked, or savings account to start recording money."
-              : "Ask the workspace administrator to add household accounts."}
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="new-household" size={64} />
+            <div>
+              <strong>No accounts yet</strong>
+              {isAdmin
+                ? "Create a cash, bank, UPI-linked, or savings account to start recording money."
+                : "Ask the workspace administrator to add household accounts."}
+            </div>
           </div>
         ) : (
           <div className="grid-cards mt-16">
@@ -202,9 +211,14 @@ export function MoneyView() {
                 className="subcard subcard-link"
               >
                 <div className="card-head-row">
-                  <div>
-                    <strong>{as.account.name}</strong>
-                    <div className="muted small-text">{ACCOUNT_TYPE_LABELS[as.account.type]}</div>
+                  <div className="row-start">
+                    <span className="domain-tile">
+                      <DomainIcon name={accountTypeIconName(as.account.type)} size={18} />
+                    </span>
+                    <div>
+                      <strong>{as.account.name}</strong>
+                      <div className="muted small-text">{ACCOUNT_TYPE_LABELS[as.account.type]}</div>
+                    </div>
                   </div>
                   <StatusBadge
                     label={as.account.active ? "Active" : "Archived"}
@@ -327,9 +341,12 @@ export function MoneyView() {
         </label>
 
         {filteredEvents.length === 0 ? (
-          <div className="empty">
-            <strong>No matching transactions</strong>
-            Adjust filters or record an entry using Add.
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="no-transactions" size={64} />
+            <div>
+              <strong>No matching transactions</strong>
+              Adjust filters or record an entry using Add.
+            </div>
           </div>
         ) : (
           <div className="dues">
@@ -337,21 +354,26 @@ export function MoneyView() {
               <Link
                 key={ev.eventId}
                 href={`/money/transactions/${encodeURIComponent(ev.eventId)}`}
-                className="due due-link"
+                className="due due-link row-enter"
               >
-                <div>
-                  <b>
-                    {ev.category || ev.effectiveType}
-                    {ev.isCorrection ? " (Corrected)" : ""}
-                    {ev.isReversed ? " [Reversed]" : ""}
-                    {ev.isSuperseded ? " [Superseded]" : ""}
-                  </b>
-                  <small>
-                    {formatShortDate(ev.occurredDate)} · {ev.effectiveType}
-                    {ev.accountId ? ` · ${accountNameMap.get(ev.accountId) ?? ev.accountId}` : ""}
-                    {ev.toAccountId ? ` → ${accountNameMap.get(ev.toAccountId) ?? ev.toAccountId}` : ""}
-                    {ev.householdMemberId ? ` · ${memberNameMap.get(ev.householdMemberId) ?? ev.householdMemberId}` : ""}
-                  </small>
+                <div className="row-start">
+                  <span className="domain-tile">
+                    <DomainIcon name={categoryIconName(ev.category || ev.effectiveType)} size={18} />
+                  </span>
+                  <div>
+                    <b>
+                      {ev.category || ev.effectiveType}
+                      {ev.isCorrection ? " (Corrected)" : ""}
+                      {ev.isReversed ? " [Reversed]" : ""}
+                      {ev.isSuperseded ? " [Superseded]" : ""}
+                    </b>
+                    <small>
+                      {formatShortDate(ev.occurredDate)} · {ev.effectiveType}
+                      {ev.accountId ? ` · ${accountNameMap.get(ev.accountId) ?? ev.accountId}` : ""}
+                      {ev.toAccountId ? ` → ${accountNameMap.get(ev.toAccountId) ?? ev.toAccountId}` : ""}
+                      {ev.householdMemberId ? ` · ${memberNameMap.get(ev.householdMemberId) ?? ev.householdMemberId}` : ""}
+                    </small>
+                  </div>
                 </div>
                 <div className="row-end">
                   <MoneyValue paise={ev.amountPaise} />

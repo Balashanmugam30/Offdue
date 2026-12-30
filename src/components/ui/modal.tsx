@@ -98,6 +98,7 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
         className={variant === "sheet" ? "add-sheet" : "dialog-panel"}
       >
+        {variant === "sheet" ? <div className="sheet-grab" aria-hidden="true" /> : null}
         <div className="sheet-head">
           <div>
             <h2 id="modal-dialog-title" className="section-title">

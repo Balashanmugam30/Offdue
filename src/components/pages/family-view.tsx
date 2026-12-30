@@ -20,6 +20,8 @@ import {
   upsertHouseholdMember,
 } from "@/lib/firebase/repository";
 import { useOffdue } from "@/components/auth-provider";
+import { categoryIconName, DomainIcon } from "@/components/icons/category-icons";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
 import { Modal } from "@/components/ui/modal";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -221,11 +223,14 @@ export function FamilyView() {
         </div>
 
         {memberContributions.members.length === 0 ? (
-          <div className="empty">
-            <strong>No household profiles added yet</strong>
-            {isAdmin
-              ? "Add profiles for family members to organize expected contributions and assigned bills."
-              : "Ask the workspace administrator to add household profiles."}
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="new-household" size={64} />
+            <div>
+              <strong>No household profiles added yet</strong>
+              {isAdmin
+                ? "Add profiles for family members to organize expected contributions and assigned bills."
+                : "Ask the workspace administrator to add household profiles."}
+            </div>
           </div>
         ) : (
           <div className="grid-cards mt-16">
@@ -233,12 +238,17 @@ export function FamilyView() {
               <Link
                 key={mc.member.memberId}
                 href={`/family/${encodeURIComponent(mc.member.memberId)}`}
-                className="subcard subcard-link"
+                className="subcard subcard-link row-enter"
               >
                 <div className="card-head-row">
-                  <div>
-                    <strong>{mc.member.displayName}</strong>
-                    <div className="muted small-text">{mc.member.relation}</div>
+                  <div className="row-start">
+                    <span className="avatar" style={{ width: 34, height: 34, fontSize: 14 }}>
+                      {mc.member.displayName.trim().charAt(0).toUpperCase() || "F"}
+                    </span>
+                    <div>
+                      <strong>{mc.member.displayName}</strong>
+                      <div className="muted small-text">{mc.member.relation}</div>
+                    </div>
                   </div>
                   <StatusBadge
                     label={mc.member.active ? "Active" : "Inactive"}
@@ -285,22 +295,30 @@ export function FamilyView() {
         </div>
 
         {obligations.length === 0 ? (
-          <div className="empty">
-            <strong>No recurring budget plans yet</strong>
-            Add monthly groceries, utilities, education items, or expected income targets.
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind="no-obligations" size={64} />
+            <div>
+              <strong>No recurring budget plans yet</strong>
+              Add monthly groceries, utilities, education items, or expected income targets.
+            </div>
           </div>
         ) : (
           <div className="dues">
             {obligations.map((ob) => (
-              <div key={ob.obligationId} className="due">
-                <div>
-                  <b>{ob.name}</b>
-                  <small>
-                    {ob.direction === "expected-income" ? "Expected income" : "Planned expense"} ·{" "}
-                    {ob.category} · {ob.frequency}
-                    {ob.dueDay ? ` · Day ${ob.dueDay}` : ""}
-                    {ob.responsibleMemberId ? ` · ${memberNameMap.get(ob.responsibleMemberId) ?? ""}` : ""}
-                  </small>
+              <div key={ob.obligationId} className="due row-enter">
+                <div className="row-start">
+                  <span className="domain-tile">
+                    <DomainIcon name={categoryIconName(ob.category)} size={18} />
+                  </span>
+                  <div>
+                    <b>{ob.name}</b>
+                    <small>
+                      {ob.direction === "expected-income" ? "Expected income" : "Planned expense"} ·{" "}
+                      {ob.category} · {ob.frequency}
+                      {ob.dueDay ? ` · Day ${ob.dueDay}` : ""}
+                      {ob.responsibleMemberId ? ` · ${memberNameMap.get(ob.responsibleMemberId) ?? ""}` : ""}
+                    </small>
+                  </div>
                 </div>
                 <div className="row-end">
                   <MoneyValue paise={ob.plannedAmountPaise} />

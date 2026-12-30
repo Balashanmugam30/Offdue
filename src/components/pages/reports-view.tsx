@@ -13,6 +13,7 @@ import {
 } from "@/lib/finance/csv";
 import { formatMonthLabel, formatShortDate } from "@/lib/finance/primitives";
 import { useOffdue } from "@/components/auth-provider";
+import { categoryIconName, DomainIcon } from "@/components/icons/category-icons";
 import { ComparisonBarChart, StackedAllocationBar } from "@/components/ui/charts";
 import { MoneyValue } from "@/components/ui/money-value";
 
@@ -118,7 +119,7 @@ export function ReportsView() {
       </div>
 
       <div className="alert alert-info">
-        CSV reports neutralize spreadsheet formulas and identify pending vs confirmed status. They are NOT complete recoverable encrypted backups (scheduled for Prompt 02).
+        CSV reports neutralize spreadsheet formulas and identify pending vs confirmed status. For full recoverable encrypted backups (AES-256-GCM), open Settings.
       </div>
 
       <section className="grid">
@@ -192,6 +193,9 @@ export function ReportsView() {
                     >
                       <span className="row-start">
                         {isOpen ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                        <span className="domain-tile" style={{ width: 28, height: 28, borderRadius: 8 }}>
+                          <DomainIcon name={categoryIconName(cat.category)} size={15} />
+                        </span>
                         <strong>{cat.category}</strong>
                         <span className="muted small-text">({matches.length})</span>
                       </span>

@@ -1,7 +1,7 @@
 /**
- * Generates valid provisional PNG raster icons for the Offdue PWA manifest
- * using pure Node.js zlib (zero external dependencies).
- * Prompt 02 will replace these with final custom brand icon assets.
+ * Generates crisp 2x-supersampled anti-aliased PNG raster icons for the final Offdue
+ * brand mark (incomplete botanical progress circle + resolved checkmark + glow dot).
+ * Zero external dependencies (pure Node.js zlib).
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -38,16 +38,12 @@ function encodePng(width, height, rgba) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   const stride = width * 4;
   const raw = Buffer.alloc((stride + 1) * height);
   for (let y = 0; y < height; y += 1) {
-    raw[y * (stride + 1)] = 0; // filter None
+    raw[y * (stride + 1)] = 0;
     rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
   }
   const idat = deflateSync(raw, { level: 9 });
@@ -64,84 +60,102 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
-function renderOffdueIcon(size, maskable) {
+function samplePixel(nx, ny, maskable) {
+  // Normalized coordinate space: 0..64 matching public/icons/icon.svg
+  const x = nx * 64;
+  const y = ny * 64;
+
+  // Rounded square mask (full bleed for maskable Android adaptive icons)
+  if (!maskable) {
+    const r = 16;
+    const dx = Math.max(0, Math.abs(x - 32) - (32 - r));
+    const dy = Math.max(0, Math.abs(y - 32) - (32 - r));
+    if (Math.hypot(dx, dy) > r) return [0, 0, 0, 0];
+  }
+
+  // Diagonal forest gradient (#228552 -> #133D2B)
+  const t = Math.max(0, Math.min(1, (x + y - 12) / 106));
+  let cr = 34 * (1 - t) + 19 * t;
+  let cg = 133 * (1 - t) + 61 * t;
+  let cb = 82 * (1 - t) + 43 * t;
+
+  // Top-right botanical radial illumination (#A8D99A @ 34%)
+  const gDist = Math.hypot(x - 50, y - 12) / 44;
+  if (gDist < 1) {
+    const ga = (1 - gDist) * 0.34;
+    cr = cr * (1 - ga) + 168 * ga;
+    cg = cg * (1 - ga) + 217 * ga;
+    cb = cb * (1 - ga) + 154 * ga;
+  }
+
+  // Subtle edge rim highlight on non-maskable icons
+  if (!maskable) {
+    const borderDist = Math.min(x, 64 - x, y, 64 - y);
+    if (borderDist < 1.5 && borderDist >= 0.4) {
+      cr = cr * 0.8 + 189 * 0.2;
+      cg = cg * 0.8 + 230 * 0.2;
+      cb = cb * 0.8 + 174 * 0.2;
+    }
+  }
+
+  // Safe-zone scaling (maskable uses 0.72 to keep mark inside 66% inner circle)
+  const s = maskable ? 0.72 : 1.0;
+  const lx = 32 + (x - 32) / s;
+  const ly = 32 + (y - 32) / s;
+
+  // Incomplete circular progress arc: center (32,32), radius 17, gap -65..-23 deg
+  const dx = lx - 32;
+  const dy = ly - 32;
+  const dist = Math.hypot(dx, dy);
+  const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const inGap = deg > -65 && deg < -23;
+  const arcHalf = 2.2;
+  const cap1 = { x: 32 + 17 * Math.cos((-65 * Math.PI) / 180), y: 32 + 17 * Math.sin((-65 * Math.PI) / 180) };
+  const cap2 = { x: 32 + 17 * Math.cos((-23 * Math.PI) / 180), y: 32 + 17 * Math.sin((-23 * Math.PI) / 180) };
+  const onArc = (!inGap && Math.abs(dist - 17) <= arcHalf) || Math.hypot(lx - cap1.x, ly - cap1.y) <= arcHalf || Math.hypot(lx - cap2.x, ly - cap2.y) <= arcHalf;
+  if (onArc) {
+    cr = 205; cg = 238; cb = 219; // #CDEEDB
+  }
+
+  // Ascending completion stroke (23.5,32.8 -> 29.6,38.9 -> 47.8,20.6)
+  const dCheck = Math.min(
+    distToSegment(lx, ly, 23.5, 32.8, 29.6, 38.9),
+    distToSegment(lx, ly, 29.6, 38.9, 47.8, 20.6)
+  );
+  if (dCheck <= 2.35) {
+    cr = 253; cg = 253; cb = 252; // #FDFDFC
+  }
+
+  // Botanical resolution node dot at completion tip
+  if (Math.hypot(lx - 47.8, ly - 20.6) <= 2.2) {
+    cr = 168; cg = 217; cb = 154; // #A8D99A
+  }
+
+  return [Math.round(cr), Math.round(cg), Math.round(cb), 255];
+}
+
+function renderSupersampledIcon(size, maskable) {
   const buf = Buffer.alloc(size * size * 4);
-  const bgR = 0x1d, bgG = 0x73, bgB = 0x47; // #1d7347
-  const fgR = 0xfd, fgG = 0xfd, fgB = 0xfc; // #fdfdfc
-  const accentR = 0xcd, accentG = 0xee, accentB = 0xdb; // #cdeedb
-  const cx = size / 2;
-  const cy = size / 2;
-  const cornerRadius = maskable ? 0 : size * 0.24;
-  const scale = maskable ? 0.62 : 0.78;
-  const ringR = size * 0.31 * scale;
-  const stroke = Math.max(4, size * 0.055 * scale);
-
-  // Checkmark motif coordinates inside normalized ring space
-  const p1 = { x: cx - ringR * 0.34, y: cy + ringR * 0.02 };
-  const p2 = { x: cx - ringR * 0.06, y: cy + ringR * 0.31 };
-  const p3 = { x: cx + ringR * 0.96, y: cy - ringR * 0.7 };
-
+  const offsets = [0.25, 0.75];
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (const oy of offsets) {
+        for (const ox of offsets) {
+          const [sr, sg, sb, sa] = samplePixel((x + ox) / size, (y + oy) / size, maskable);
+          r += sr * sa;
+          g += sg * sa;
+          b += sb * sa;
+          a += sa;
+        }
+      }
       const idx = (y * size + x) * 4;
-      const px = x + 0.5;
-      const py = y + 0.5;
-
-      // Rounded rect alpha
-      let inside = true;
-      if (cornerRadius > 0) {
-        const dx = Math.max(0, Math.abs(px - cx) - (size / 2 - cornerRadius));
-        const dy = Math.max(0, Math.abs(py - cy) - (size / 2 - cornerRadius));
-        if (Math.hypot(dx, dy) > cornerRadius) inside = false;
+      if (a > 0) {
+        buf[idx] = Math.round(r / a);
+        buf[idx + 1] = Math.round(g / a);
+        buf[idx + 2] = Math.round(b / a);
+        buf[idx + 3] = Math.round(a / 4);
       }
-      if (!inside) {
-        buf[idx + 3] = 0;
-        continue;
-      }
-
-      // Base forest green background with subtle botanical highlight at top-right
-      const rad = Math.hypot(px - size * 0.85, py - size * 0.15) / (size * 1.1);
-      const glow = Math.max(0, 1 - rad) * 0.14;
-      let r = Math.min(255, Math.round(bgR + glow * 85));
-      let g = Math.min(255, Math.round(bgG + glow * 105));
-      let b = Math.min(255, Math.round(bgB + glow * 65));
-
-      // Incomplete circular progress arc (gap in upper-right quadrant)
-      const dx = px - cx;
-      const dy = py - cy;
-      const dist = Math.hypot(dx, dy);
-      const angle = (Math.atan2(dy, dx) * 180) / Math.PI; // -180..180
-      const inGap = angle > -68 && angle < -8;
-      if (!inGap && Math.abs(dist - ringR) <= stroke / 2) {
-        r = accentR;
-        g = accentG;
-        b = accentB;
-      }
-
-      // Subtle rounded caps for arc ends
-      const cap1 = { x: cx + ringR * Math.cos((-68 * Math.PI) / 180), y: cy + ringR * Math.sin((-68 * Math.PI) / 180) };
-      const cap2 = { x: cx + ringR * Math.cos((-8 * Math.PI) / 180), y: cy + ringR * Math.sin((-8 * Math.PI) / 180) };
-      if (Math.hypot(px - cap1.x, py - cap1.y) <= stroke / 2 || Math.hypot(px - cap2.x, py - cap2.y) <= stroke / 2) {
-        r = accentR;
-        g = accentG;
-        b = accentB;
-      }
-
-      // Checkmark stroke
-      const dCheck = Math.min(
-        distToSegment(px, py, p1.x, p1.y, p2.x, p2.y),
-        distToSegment(px, py, p2.x, p2.y, p3.x, p3.y)
-      );
-      if (dCheck <= stroke * 0.52) {
-        r = fgR;
-        g = fgG;
-        b = fgB;
-      }
-
-      buf[idx] = r;
-      buf[idx + 1] = g;
-      buf[idx + 2] = b;
-      buf[idx + 3] = 255;
     }
   }
   return encodePng(size, size, buf);
@@ -149,7 +163,7 @@ function renderOffdueIcon(size, maskable) {
 
 const outDir = resolve(process.cwd(), "public/icons");
 mkdirSync(outDir, { recursive: true });
-writeFileSync(resolve(outDir, "icon-192.png"), renderOffdueIcon(192, false));
-writeFileSync(resolve(outDir, "icon-512.png"), renderOffdueIcon(512, false));
-writeFileSync(resolve(outDir, "icon-maskable-512.png"), renderOffdueIcon(512, true));
-console.log("Generated icon-192.png, icon-512.png, icon-maskable-512.png");
+writeFileSync(resolve(outDir, "icon-192.png"), renderSupersampledIcon(192, false));
+writeFileSync(resolve(outDir, "icon-512.png"), renderSupersampledIcon(512, false));
+writeFileSync(resolve(outDir, "icon-maskable-512.png"), renderSupersampledIcon(512, true));
+console.log("Generated supersampled icon-192.png, icon-512.png, icon-maskable-512.png");

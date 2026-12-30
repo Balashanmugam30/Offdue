@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Offdue mark">
+  <defs>
+    <linearGradient id="od-m-bg" x1="8" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#228552"/>
+      <stop offset="1" stop-color="#133D2B"/>
+    </linearGradient>
+    <radialGradient id="od-m-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(50 12) rotate(135) scale(44)">
+      <stop offset="0" stop-color="#A8D99A" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#A8D99A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#od-m-bg)"/>
+  <rect width="64" height="64" rx="16" fill="url(#od-m-glow)"/>
+  <path d="M47.8 25.4A17 17 0 1 1 39.2 16.6" stroke="#CDEEDB" stroke-width="4.4" stroke-linecap="round"/>
+  <path d="M23.5 32.8L29.6 38.9L47.8 20.6" stroke="#FDFDFC" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="47.8" cy="20.6" r="2.2" fill="#A8D99A"/>
+</svg>

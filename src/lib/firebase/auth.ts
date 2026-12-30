@@ -91,11 +91,19 @@ export async function signInWithGoogle(options?: {
     provider.setCustomParameters({ prompt: "select_account" });
 
     if (options?.preferRedirect && !config.useEmulator) {
+      try {
+        sessionStorage.setItem("offdue-redirect-pending", "1");
+      } catch {
+        // Ignore private storage errors.
+      }
       await signInWithRedirect(auth, provider);
       return { ok: true, redirected: true };
     }
 
     const cred = await signInWithPopup(auth, provider);
+    try {
+      localStorage.setItem("offdue-has-session", "1");
+    } catch {}
     return { ok: true, user: cred.user, redirected: false };
   } catch (err) {
     const norm = normalizeAuthError(err);
@@ -105,10 +113,16 @@ export async function signInWithGoogle(options?: {
 
 export async function consumePendingRedirectResult(): Promise<AuthActionResult | null> {
   try {
+    try {
+      sessionStorage.removeItem("offdue-redirect-pending");
+    } catch {}
     const { auth, config } = getFirebaseClient();
     if (config.useEmulator) return null;
     const res = await getRedirectResult(auth);
     if (!res) return null;
+    try {
+      localStorage.setItem("offdue-has-session", "1");
+    } catch {}
     return { ok: true, user: res.user, redirected: false };
   } catch (err) {
     const norm = normalizeAuthError(err);

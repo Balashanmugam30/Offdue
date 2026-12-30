@@ -1,0 +1,94 @@
+{
+  "url": "http://127.0.0.1:3100/signin",
+  "timestamp": "2026-12-29T18:03:09.332Z",
+  "mobile": {
+    "runs": [
+      {
+        "run": 1,
+        "device": "mobile",
+        "lighthouseVersion": "12.8.2",
+        "performance": 57,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 3977,
+        "cls": 0,
+        "tbtMs": 2958
+      },
+      {
+        "run": 2,
+        "device": "mobile",
+        "lighthouseVersion": "12.8.2",
+        "performance": 73,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 3860,
+        "cls": 0,
+        "tbtMs": 607
+      },
+      {
+        "run": 3,
+        "device": "mobile",
+        "lighthouseVersion": "12.8.2",
+        "performance": 61,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 3828,
+        "cls": 0,
+        "tbtMs": 1768
+      }
+    ],
+    "median": {
+      "performance": 61,
+      "accessibility": 100,
+      "bestPractices": 100,
+      "lcpMs": 3860,
+      "cls": 0,
+      "tbtMs": 1768
+    }
+  },
+  "desktop": {
+    "runs": [
+      {
+        "run": 1,
+        "device": "desktop",
+        "lighthouseVersion": "12.8.2",
+        "performance": 79,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 879,
+        "cls": 0,
+        "tbtMs": 443
+      },
+      {
+        "run": 2,
+        "device": "desktop",
+        "lighthouseVersion": "12.8.2",
+        "performance": 91,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 862,
+        "cls": 0,
+        "tbtMs": 231
+      },
+      {
+        "run": 3,
+        "device": "desktop",
+        "lighthouseVersion": "12.8.2",
+        "performance": 76,
+        "accessibility": 100,
+        "bestPractices": 100,
+        "lcpMs": 842,
+        "cls": 0,
+        "tbtMs": 531
+      }
+    ],
+    "median": {
+      "performance": 79,
+      "accessibility": 100,
+      "bestPractices": 100,
+      "lcpMs": 862,
+      "cls": 0,
+      "tbtMs": 443
+    }
+  }
+}

@@ -12,6 +12,7 @@ import {
   shiftMonthKey,
 } from "@/lib/finance/primitives";
 import { useOffdue } from "@/components/auth-provider";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
 import { MoneyValue } from "@/components/ui/money-value";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -30,6 +31,7 @@ export function CalendarView() {
   } = useOffdue();
 
   const [monthKey, setMonthKey] = useState(currentMonthKey);
+  const [slideDir, setSlideDir] = useState<"none" | "prev" | "next">("none");
   const [selectedDate, setSelectedDate] = useState<string | null>(todayDate);
 
   const items = useMemo(
@@ -79,6 +81,7 @@ export function CalendarView() {
             aria-label="Previous month"
             onClick={() => {
               const next = shiftMonthKey(monthKey, -1);
+              setSlideDir("prev");
               setMonthKey(next);
               setSelectedDate(null);
             }}
@@ -92,6 +95,7 @@ export function CalendarView() {
             aria-label="Next month"
             onClick={() => {
               const next = shiftMonthKey(monthKey, 1);
+              setSlideDir("next");
               setMonthKey(next);
               setSelectedDate(null);
             }}
@@ -120,7 +124,12 @@ export function CalendarView() {
 
       <section className="section-grid">
         <article className="card">
-          <div className="cal-grid" role="grid" aria-label={formatMonthLabel(monthKey)}>
+          <div
+            key={monthKey}
+            className={`cal-grid ${slideDir === "next" ? "cal-slide-next" : slideDir === "prev" ? "cal-slide-prev" : ""}`}
+            role="grid"
+            aria-label={formatMonthLabel(monthKey)}
+          >
             {WEEKDAYS.map((wd) => (
               <div key={wd} className="cal-weekday" role="columnheader">
                 {wd}
@@ -157,7 +166,7 @@ export function CalendarView() {
             })}
           </div>
           <p className="metric-note mt-12">
-            Scheduled obligations are reminders only and are never auto-recorded as paid. Background push notifications are not enabled in Prompt 01.
+            Scheduled obligations are reminders only and are never auto-recorded as paid. Export .ics to add due dates to your phone calendar.
           </p>
         </article>
 
@@ -177,7 +186,13 @@ export function CalendarView() {
           </div>
 
           {selectedItems.length === 0 ? (
-            <div className="empty">No scheduled payments for this selection.</div>
+            <div className="empty empty-illustrated">
+              <EmptyIllustration kind="no-obligations" size={60} />
+              <div>
+                <strong>No scheduled payments</strong>
+                Nothing due for this selection.
+              </div>
+            </div>
           ) : (
             <div className="dues">
               {selectedItems.map((item) => (

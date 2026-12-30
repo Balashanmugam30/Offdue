@@ -7,7 +7,7 @@ const PROJECT_ID = "demo-offdue";
 const WORKSPACE = "home";
 const AUTH_HOST = "http://127.0.0.1:9099";
 const FS_HOST = "http://127.0.0.1:8080";
-const SHOTS_DIR = resolve(process.cwd(), "docs/evidence/screenshots");
+const SHOTS_DIR = resolve(process.cwd(), "docs/evidence/master-02/screenshots");
 
 mkdirSync(SHOTS_DIR, { recursive: true });
 
@@ -61,6 +61,7 @@ async function seedEmulatorState() {
   const now = new Date().toISOString();
   const adminUid = await ensureAuthUser("admin@demo.offdue.local", "demo-pass-123", "Admin Sample");
   const memberUid = await ensureAuthUser("member@demo.offdue.local", "demo-pass-123", "Member Sample");
+  const memberBUid = await ensureAuthUser("member-b@demo.offdue.local", "demo-pass-123", "Member B Sample");
   await ensureAuthUser("outsider@demo.offdue.local", "demo-pass-123", "Outsider Sample");
 
   await seedDoc(`workspaces/${WORKSPACE}`, {
@@ -81,6 +82,13 @@ async function seedEmulatorState() {
   await seedDoc(`workspaces/${WORKSPACE}/members/${memberUid}`, {
     uid: { stringValue: memberUid },
     displayName: { stringValue: "Member Sample" },
+    role: { stringValue: "member" },
+    active: { booleanValue: true },
+    updatedAt: { timestampValue: now },
+  });
+  await seedDoc(`workspaces/${WORKSPACE}/members/${memberBUid}`, {
+    uid: { stringValue: memberBUid },
+    displayName: { stringValue: "Member B Sample" },
     role: { stringValue: "member" },
     active: { booleanValue: true },
     updatedAt: { timestampValue: now },
@@ -200,12 +208,14 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await expect(page.getByRole("heading", { name: "Account not authorized" })).toBeVisible();
   });
 
-  test("complete financial workflows, multi-session sync, offline pending, and sign-out", async ({ browser }) => {
-    test.setTimeout(120_000);
+  test("complete financial workflows, 3-session sync, encrypted backup, offline pending, and sign-out", async ({ browser }) => {
+    test.setTimeout(150_000);
     const contextA = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const contextB = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const contextC = await browser.newContext({ viewport: { width: 412, height: 915 } });
     const pageA = await contextA.newPage();
     const pageB = await contextB.newPage();
+    const pageC = await contextC.newPage();
 
     const consoleErrors: string[] = [];
     pageA.on("console", (msg) => {
@@ -215,13 +225,15 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await signInViaUi(pageA, "admin@demo.offdue.local");
     await expect(pageA.getByText("Recorded cash")).toBeVisible({ timeout: 15_000 });
 
-    // Wait until accounts snapshot has arrived before saving entries
-    await expect(pageA.getByText("Sample Gold Pledge").or(pageA.getByText("Verified debt"))).toBeVisible();
-    await pageA.waitForTimeout(600);
+    // Wait until BOTH accounts & loans snapshots have arrived before recording entries!
+    await expect(pageA.getByText("Verified debt")).toBeVisible();
+    await expect(pageA.getByText("No accounts")).toBeHidden({ timeout: 15_000 });
+    await expect(pageA.getByText("Sample Gold Pledge").or(pageA.getByText("Gold Vault preview"))).toBeVisible({ timeout: 15_000 });
 
     // Record income via Quick Add
     await pageA.getByRole("button", { name: "Add", exact: true }).click();
     await pageA.getByRole("dialog").getByRole("button", { name: /Record income/i }).click();
+    await expect(pageA.getByRole("dialog").getByLabel("Receiving account")).toHaveValue("acc-bank");
     await pageA.getByRole("dialog").getByLabel("Amount (₹ INR)").fill("25000");
     await pageA.getByRole("dialog").getByRole("button", { name: "Save entry" }).click();
     await expect(pageA.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
@@ -235,9 +247,11 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await expect(pageA.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
     await expect(pageA.getByText("21,500.00").first()).toBeVisible({ timeout: 15_000 });
 
-    // Verify independent second session (member@demo.offdue.local) receives server-synced totals!
+    // Verify independent 2nd & 3rd sessions receive server-synced totals!
     await signInViaUi(pageB, "member@demo.offdue.local");
     await expect(pageB.getByText("21,500.00").first()).toBeVisible({ timeout: 15_000 });
+    await signInViaUi(pageC, "member-b@demo.offdue.local");
+    await expect(pageC.getByText("21,500.00").first()).toBeVisible({ timeout: 15_000 });
 
     // Screenshot: Today desktop light & mobile light (viewport so fixed mobile nav stays pinned)
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "today-1440-light.png"), fullPage: true });
@@ -261,12 +275,52 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
       await pageA.screenshot({ path: resolve(SHOTS_DIR, shot), fullPage: true });
     }
 
-    // Gold Vault detail verification
-    await pageA.goto("/gold-vault");
+    // Gold Vault detail verification + dark screenshot
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Gold Vault", exact: true }).click();
     await expect(pageA.getByText("Sample Gold Chain")).toBeVisible();
+    await pageA.getByRole("link", { name: /Sample Gold Chain/i }).click();
+    await expect(pageA).toHaveURL(/\/gold-vault\/loan-gold-1/);
+    await pageA.screenshot({ path: resolve(SHOTS_DIR, "gold-detail-1440-light.png"), fullPage: true });
+
+    // Goals creation + normalized subcollection milestone check (Checkpoint C1)
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Goals", exact: true }).click();
+    await pageA.getByRole("button", { name: "Add goal" }).click();
+    await pageA.getByRole("dialog").getByLabel("Goal name").fill("Sample Education Fund");
+    await pageA.getByRole("dialog").getByLabel(/Target amount/i).fill("50000");
+    await pageA.getByRole("dialog").getByRole("button", { name: "Create goal" }).click();
+    await expect(pageA.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
+    await pageA.getByRole("link", { name: /Sample Education Fund/i }).click();
+    await pageA.getByRole("button", { name: "Add milestone" }).click();
+    await pageA.getByRole("dialog").getByLabel("Label").fill("Term 1 Tuition");
+    await pageA.getByRole("dialog").getByLabel(/Amount/i).fill("20000");
+    await pageA.getByRole("dialog").getByRole("button", { name: "Add milestone" }).click();
+    await expect(pageA.getByText("Term 1 Tuition")).toBeVisible({ timeout: 10_000 });
+
+    // Encrypted backup round-trip check in Settings (C5/C6)
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(pageA.getByRole("heading", { name: "Encrypted full backup (AES-256-GCM)" })).toBeVisible({ timeout: 10_000 });
+    await pageA.getByLabel("Backup password (min 10 characters)").fill("E2e-Synthetic-Pass-99!");
+    await pageA.getByLabel("Confirm backup password").fill("E2e-Synthetic-Pass-99!");
+    const backupDlPromise = pageA.waitForEvent("download");
+    await pageA.getByRole("button", { name: /Download encrypted backup/i }).click();
+    const backupDownload = await backupDlPromise;
+    expect(backupDownload.suggestedFilename()).toMatch(/^offdue-backup-.*\.offdue-backup\.json$/);
+    const backupPath = await backupDownload.path();
+    expect(backupPath).toBeTruthy();
+
+    // Verify wrong password fails cleanly in restore UI
+    await pageA.getByLabel("Encrypted backup file (.json)").setInputFiles(backupPath!);
+    await pageA.getByLabel("Backup password", { exact: true }).fill("Wrong-Pass-000!");
+    await pageA.getByRole("button", { name: /Verify & preview dry run/i }).click();
+    await expect(pageA.getByText(/Decryption failed|incorrect|tampered/i).first()).toBeVisible({ timeout: 10_000 });
+
+    // Verify correct password unlocks dry-run preview without overwriting ledger
+    await pageA.getByLabel("Backup password", { exact: true }).fill("E2e-Synthetic-Pass-99!");
+    await pageA.getByRole("button", { name: /Verify & preview dry run/i }).click();
+    await expect(pageA.getByText(/Dry-run preview/i)).toBeVisible({ timeout: 10_000 });
 
     // Forecast scenario update check (isolated from ledger)
-    await pageA.goto("/forecast");
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Forecast", exact: true }).click();
     await pageA.getByRole("button", { name: "Alt income" }).click();
     await expect(pageA.getByText(/Insufficient data/i)).toBeVisible();
 
@@ -294,11 +348,19 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await pageA.keyboard.press("Escape");
     await expect(pageA.getByRole("dialog")).toBeHidden();
 
-    // Appearance switch -> Dark screenshot (stay on loaded Today via SPA link)
+    // Appearance switch -> Dark screenshots across key workspaces (wait for M17 240ms crossfade to finish)
     await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today", exact: true }).click();
     await expect(pageA.getByText("20,500.00").first()).toBeVisible({ timeout: 10_000 });
     await pageA.getByRole("button", { name: /Switch to dark theme/i }).click();
+    await pageA.waitForTimeout(450);
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "today-1440-dark.png"), fullPage: true });
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Gold Vault", exact: true }).click();
+    await expect(pageA.getByText("Sample Gold Chain")).toBeVisible();
+    await pageA.screenshot({ path: resolve(SHOTS_DIR, "gold-vault-1440-dark.png"), fullPage: true });
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(pageA.getByRole("heading", { name: "Encrypted full backup (AES-256-GCM)" })).toBeVisible();
+    await pageA.screenshot({ path: resolve(SHOTS_DIR, "settings-1440-dark.png"), fullPage: true });
+    await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today", exact: true }).click();
 
     // Privacy mask toggle check
     await pageA.getByRole("button", { name: "Hide amounts" }).click();
@@ -320,9 +382,10 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await pageB.getByRole("dialog").getByRole("button", { name: "Save entry" }).click();
     await expect(pageB.getByText("1 pending local write")).toBeVisible({ timeout: 10_000 });
     await contextB.setOffline(false);
-    // Verify session A receives session B's reconnected ₹100 expense (20,500 -> 20,400)!
+    // Verify sessions A & C both receive session B's reconnected ₹100 expense (20,500 -> 20,400)!
     await pageA.goto("/today");
     await expect(pageA.getByText("20,400.00").first()).toBeVisible({ timeout: 15_000 });
+    await expect(pageC.getByText("20,400.00").first()).toBeVisible({ timeout: 15_000 });
 
     // Verify responsive viewports have zero horizontal overflow
     for (const width of [320, 360, 390, 430, 768, 1024, 1440]) {
@@ -334,10 +397,11 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
       expect(overflow, `Horizontal overflow at ${width}px`).toBe(false);
     }
 
-    // axe-core scan on Today & Money (report critical/serious violations as failures)
+    // axe-core scan on Today, Money, Gold Vault, Loans, Settings, and Sign-in
     await pageA.setViewportSize({ width: 1280, height: 800 });
     await pageA.goto("/today");
     await pageA.getByRole("button", { name: /Switch to light theme/i }).click();
+    await pageA.waitForTimeout(450);
     const axeToday = await new AxeBuilder({
       page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
     })
@@ -370,6 +434,28 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     );
     expect(severeGold, JSON.stringify(severeGold, null, 2)).toEqual([]);
 
+    await pageA.goto("/loans");
+    const axeLoans = await new AxeBuilder({
+      page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
+    })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const severeLoans = axeLoans.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(severeLoans, JSON.stringify(severeLoans, null, 2)).toEqual([]);
+
+    await pageA.goto("/settings");
+    const axeSettings = await new AxeBuilder({
+      page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
+    })
+      .withTags(["wcag2a", "wcag2aa"])
+      .analyze();
+    const severeSettings = axeSettings.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious"
+    );
+    expect(severeSettings, JSON.stringify(severeSettings, null, 2)).toEqual([]);
+
     await pageA.goto("/today");
 
     // Sign out & verify refresh stays denied
@@ -387,5 +473,6 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
 
     await contextA.close();
     await contextB.close();
+    await contextC.close();
   });
 });

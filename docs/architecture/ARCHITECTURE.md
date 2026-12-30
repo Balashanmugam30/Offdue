@@ -13,10 +13,11 @@ Offdue is a private single-family finance operating system targeting Spark free-
 3. `householdMembers/{memberId}` — Household financial profiles (separate from logins; write: admin; delete denied).
 4. `accounts/{accountId}` — Cash/bank/UPI/savings/other accounts without mutable balance fields (write: admin; delete denied).
 5. `loans/{loanId}` — Personal/home/gold/vehicle/consumer/informal loans with optional strict `goldDetails` (create: active member; update: admin; delete denied).
-6. `goals/{goalId}` — Savings/education/optional-buffer/gold-redemption goals with up to 12 milestones, no mutable `allocatedPaise` (create/update: active member; delete denied).
+6. `goals/{goalId}` — Savings/education/optional-buffer/gold-redemption goals without mutable `allocatedPaise` (legacy embedded `milestones` retained for Prompt 01 compatibility; create/update: active member; delete denied).
+   - `goals/{goalId}/milestones/{milestoneId}` (**Prompt 02 C1**) — Normalized subcollection where EVERY milestone is individually validated by Firestore rules (`schemaVersion`, `amountPaise > 0`, stricter date regex, `existsAfter()` `paidEventId` when non-empty; delete: admin only).
 7. `obligations/{obligationId}` — Recurring planned expenses & expected income (never auto-posted as paid; create/update: active member; delete denied).
 8. `scenarios/{scenarioId}` — Planning-only forecast scenarios isolated from the ledger (delete: admin or creator).
-9. `ledgerEvents/{eventId}` — **Append-only immutable source of truth** (create: active member; update/delete denied). Integer paise, `actorUid == auth.uid`, `occurredDate` (`YYYY-MM-DD` IST), `acceptedAt == request.time`, strict `allocation` sum check, bounded `postings` (`<= 4`), `existsAfter()` same-workspace reference checks.
+9. `ledgerEvents/{eventId}` — **Append-only immutable source of truth** (create: active member; update/delete denied). Integer paise, `actorUid == auth.uid`, stricter `occurredDate` (`YYYY-MM-DD` rejecting Feb 30/31 & 30-day-month 31), `acceptedAt == request.time`, `replacementType` + required target refs on `correction` events, strict `allocation` sum check, balanced double-entry `postings` (`debit == credit > 0`, `<= 4`), `existsAfter()` same-workspace reference checks.
 
 ## Financial Engine (`src/lib/finance/`)
 - `primitives.ts`: BigInt-verified integer paise parsing/arithmetic, basis points, milligrams (`g`/`sovereign`), INR Indian digit grouping, `Asia/Kolkata` calendar helpers.

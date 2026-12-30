@@ -13,17 +13,22 @@ import {
 } from "@/lib/finance/csv";
 import {
   getDisplayModeSnapshot,
+  getHapticsSnapshot,
   getPrivacyMaskSnapshot,
   getServerDisplayModeSnapshot,
+  getServerHapticsSnapshot,
   getServerPrivacyMaskSnapshot,
   getServerThemeSnapshot,
   getThemeSnapshot,
   setDisplayMode,
+  setHapticsEnabled,
   setPrivacyMask,
   setThemeMode,
   subscribePreferences,
 } from "@/lib/preferences";
 import { useOffdue } from "@/components/auth-provider";
+import { BrandMark } from "@/components/brand-mark";
+import { BackupRestorePanel } from "@/components/ui/backup-restore-panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export function SettingsView() {
@@ -64,6 +69,11 @@ export function SettingsView() {
     subscribePreferences,
     getPrivacyMaskSnapshot,
     getServerPrivacyMaskSnapshot
+  );
+  const hapticsEnabled = useSyncExternalStore(
+    subscribePreferences,
+    getHapticsSnapshot,
+    getServerHapticsSnapshot
   );
 
   const handleSignOut = async () => {
@@ -164,6 +174,23 @@ export function SettingsView() {
               {privacyMasked ? "Hidden (click to show)" : "Visible (click to hide)"}
             </button>
           </div>
+
+          <div className="pref-row">
+            <div>
+              <strong>Subtle haptic feedback (Android)</strong>
+              <p className="muted small-text">
+                Plays a brief vibration on verified completions when supported by the browser.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={hapticsEnabled ? "btn-primary" : "pill"}
+              aria-pressed={hapticsEnabled}
+              onClick={() => setHapticsEnabled(!hapticsEnabled)}
+            >
+              {hapticsEnabled ? "Enabled" : "Disabled"}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -212,9 +239,11 @@ export function SettingsView() {
         ) : null}
       </section>
 
+      <BackupRestorePanel />
+
       <section className="card">
-        <h2 className="section-title">Exports &amp; backup status</h2>
-        <p className="section-sub">CSV exports are formula-safe reports, not full encrypted backups.</p>
+        <h2 className="section-title">CSV reports</h2>
+        <p className="section-sub">CSV exports are formula-safe spreadsheet reports, separate from the encrypted full backup above.</p>
         <div className="action-row wrap-row mt-12">
           <button
             type="button"
@@ -261,14 +290,26 @@ export function SettingsView() {
             <Download size={14} aria-hidden="true" /> Export goals CSV
           </button>
         </div>
-        <div className="empty mt-12">
-          <strong>Encrypted full backup &amp; restore (Prompt 02)</strong>
-          Encrypted recoverable JSON backup, restore workflow, and recovery drills are scheduled for Master Prompt 02 and are intentionally unavailable in this build.
-        </div>
       </section>
 
       <section className="card">
-        <h2 className="section-title">About Offdue</h2>
+        <h2 className="section-title">Install on Android</h2>
+        <p className="section-sub">Use Chrome&apos;s menu to install Offdue as an app with shell-only offline caching.</p>
+        <ol className="plain-list mt-12 small-text muted">
+          <li>Open Offdue in Chrome on Android and sign in with an authorized Google account.</li>
+          <li>Tap the three-dot menu and choose &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;.</li>
+          <li>Only static shell assets are cached by the service worker; private data is never stored in Cache Storage.</li>
+        </ol>
+      </section>
+
+      <section className="card">
+        <div className="row-start">
+          <BrandMark size={38} />
+          <div>
+            <h2 className="section-title">About offdue</h2>
+            <p className="section-sub">{BRAND.tagline}</p>
+          </div>
+        </div>
         <dl className="detail-grid mt-12">
           <div><dt>Version</dt><dd>{BRAND.version}</dd></div>
           <div><dt>Release stage</dt><dd>{BRAND.phaseLabel}</dd></div>

@@ -43,24 +43,50 @@ export function resolveEffectiveLedgerEvents(
   const sorted = [...rawEvents].sort(compareEvents);
   const byId = new Map<string, EffectiveLedgerEvent>();
   const resolved: EffectiveLedgerEvent[] = [];
+  const validTypes = new Set([
+    "opening-balance",
+    "income",
+    "expense",
+    "transfer",
+    "loan-disbursement",
+    "loan-payment",
+    "goal-allocation",
+    "goal-withdrawal",
+    "correction",
+    "reversal",
+  ]);
 
   for (const ev of sorted) {
+    const anomalyFlags: string[] = [];
+    if (!Number.isSafeInteger(ev.amountPaise) || ev.amountPaise < 0) {
+      anomalyFlags.push("schema-anomaly-review");
+    }
+    if (!validTypes.has(ev.type)) {
+      anomalyFlags.push("schema-anomaly-review");
+    }
+    const safeAmount =
+      Number.isSafeInteger(ev.amountPaise) && ev.amountPaise >= 0 ? ev.amountPaise : 0;
+
     const isCorrection = ev.type === "correction";
     const effectiveType: BaseFinancialEventType =
       isCorrection && ev.replacementType
         ? ev.replacementType
         : ev.type === "reversal" || ev.type === "correction"
           ? "expense"
-          : ev.type;
+          : validTypes.has(ev.type)
+            ? (ev.type as BaseFinancialEventType)
+            : "expense";
 
     const eff: EffectiveLedgerEvent = {
       ...ev,
+      amountPaise: safeAmount,
+      syncState: anomalyFlags.length > 0 ? "reconciliation-required" : ev.syncState,
       effectiveType,
       isSuperseded: false,
       isReversed: false,
       isCorrection,
       correctionChain: ev.referenceEventId ? [ev.referenceEventId] : [],
-      flags: [],
+      flags: [...anomalyFlags],
     };
     if (ev.syncState === "reconciliation-required") {
       eff.flags.push("reconciliation-required");
@@ -94,6 +120,10 @@ export function resolveEffectiveLedgerEvents(
     reversedTargets.set(ev.referenceEventId, ev.eventId);
     target.isReversed = true;
     target.reversedByEventId = ev.eventId;
+    if (target.isCorrection) {
+      ev.flags.push("reversal-of-correction");
+      target.flags.push("reversal-of-correction");
+    }
   }
 
   // Second pass: apply corrections (if multiple corrections target same event, latest wins and flags review).
@@ -291,6 +321,11 @@ export function deriveLoanSummaries(
   for (const summary of byLoan.values()) {
     if (summary.outstandingPrincipalPaise !== null && summary.outstandingPrincipalPaise < 0) {
       summary.hasReconciliationFlag = true;
+      for (const pe of summary.paymentEvents) {
+        if (!pe.flags.includes("principal-overpayment-review")) {
+          pe.flags.push("principal-overpayment-review");
+        }
+      }
     }
     if (
       summary.loan.originalPrincipalPaise !== null &&

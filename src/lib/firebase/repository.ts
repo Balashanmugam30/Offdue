@@ -1101,3 +1101,117 @@ export async function removeScenario(
     return { ok: false, ...formatWriteError(err) };
   }
 }
+
+export async function createGoalMilestone(
+  db: Firestore,
+  workspaceId: string,
+  goalId: string,
+  actorUid: string,
+  input: {
+    milestoneId: string;
+    label: string;
+    amountPaise: number;
+    dueDate: string;
+    paidEventId?: string;
+  }
+): Promise<WriteResult> {
+  const ref = doc(db, "workspaces", workspaceId, "goals", goalId, "milestones", input.milestoneId);
+  try {
+    await setDoc(ref, {
+      schemaVersion: SCHEMA_VERSION,
+      milestoneId: input.milestoneId,
+      goalId,
+      workspaceId,
+      label: input.label.trim(),
+      amountPaise: input.amountPaise,
+      dueDate: input.dueDate,
+      paidEventId: input.paidEventId ?? "",
+      createdBy: actorUid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true, id: input.milestoneId };
+  } catch (err) {
+    return { ok: false, ...formatWriteError(err) };
+  }
+}
+
+export async function updateGoalMilestone(
+  db: Firestore,
+  workspaceId: string,
+  goalId: string,
+  milestoneId: string,
+  patch: Partial<{ label: string; amountPaise: number; dueDate: string; paidEventId: string }>
+): Promise<WriteResult> {
+  const ref = doc(db, "workspaces", workspaceId, "goals", goalId, "milestones", milestoneId);
+  try {
+    await updateDoc(ref, {
+      ...stripUndefined(patch),
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true, id: milestoneId };
+  } catch (err) {
+    return { ok: false, ...formatWriteError(err) };
+  }
+}
+
+export async function removeGoalMilestone(
+  db: Firestore,
+  workspaceId: string,
+  goalId: string,
+  milestoneId: string
+): Promise<WriteResult> {
+  try {
+    await deleteDoc(doc(db, "workspaces", workspaceId, "goals", goalId, "milestones", milestoneId));
+    return { ok: true, id: milestoneId };
+  } catch (err) {
+    return { ok: false, ...formatWriteError(err) };
+  }
+}
+
+export function subscribeToGoalMilestones(
+  db: Firestore,
+  workspaceId: string,
+  goalId: string,
+  onData: (
+    rows: Array<{
+      schemaVersion: 1;
+      milestoneId: string;
+      goalId: string;
+      workspaceId: string;
+      label: string;
+      amountPaise: number;
+      dueDate: string;
+      paidEventId: string;
+      createdBy: string;
+      createdAt: string;
+      updatedAt: string;
+    }>
+  ) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, "workspaces", workspaceId, "goals", goalId, "milestones"),
+    { includeMetadataChanges: true },
+    (snap) => {
+      onData(
+        snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            schemaVersion: 1 as const,
+            milestoneId: String(data.milestoneId ?? d.id),
+            goalId: String(data.goalId ?? goalId),
+            workspaceId: String(data.workspaceId ?? workspaceId),
+            label: String(data.label ?? ""),
+            amountPaise: Number(data.amountPaise ?? 0),
+            dueDate: String(data.dueDate ?? ""),
+            paidEventId: String(data.paidEventId ?? ""),
+            createdBy: String(data.createdBy ?? ""),
+            createdAt: tsToIso(data.createdAt) ?? "",
+            updatedAt: tsToIso(data.updatedAt) ?? "",
+          };
+        })
+      );
+    },
+    () => onData([])
+  );
+}

@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 
 const execFileAsync = promisify(execFile);
 const url = process.env.OFFDUE_LH_URL || "http://127.0.0.1:3100/signin";
-const outDir = resolve(process.cwd(), "docs/evidence/lighthouse");
+const outDir = resolve(process.cwd(), process.env.OFFDUE_LH_OUT_DIR || "docs/evidence/lighthouse");
 mkdirSync(outDir, { recursive: true });
 
 function median(nums) {

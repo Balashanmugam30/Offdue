@@ -7,7 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const baseUrl = process.env.OFFDUE_TEST_URL || "http://127.0.0.1:3100";
-const outDir = resolve(process.cwd(), "docs/evidence/devtools");
+const outDir = resolve(process.cwd(), process.env.OFFDUE_DEVTOOLS_OUT_DIR || "docs/evidence/devtools");
 mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch({ headless: true });

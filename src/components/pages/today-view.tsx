@@ -8,14 +8,19 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
+  Gem,
   Landmark,
   PiggyBank,
   WalletCards,
 } from "lucide-react";
 import { deriveCalendarItems } from "@/lib/finance/engine";
-import { formatMonthLabel, formatShortDate } from "@/lib/finance/primitives";
+import { formatMonthLabel, formatShortDate, formatWeight } from "@/lib/finance/primitives";
 import { useOffdue } from "@/components/auth-provider";
+import { categoryIconName, DomainIcon } from "@/components/icons/category-icons";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
+import { OnboardingChecklist } from "@/components/ui/onboarding-sheet";
 import { MoneyValue } from "@/components/ui/money-value";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MoneyFlowSankey } from "@/components/ui/charts";
 
@@ -30,6 +35,7 @@ export function TodayView() {
     cashPosition,
     monthlySummary,
     debtOverview,
+    goldVaultSummary,
     rejectedEvents,
     dismissRejectedEvent,
     sync,
@@ -125,40 +131,39 @@ export function TodayView() {
         </div>
       ) : null}
 
-      {!hasAnyData ? (
-        <section className="card page-card">
-          <h2 className="section-title">Your household workspace is ready</h2>
-          <p className="muted">
-            No accounts, loans, or ledger entries exist yet. Start by creating a household account in Money, adding any loans in Loans, or recording your first entry.
-          </p>
-          <div className="form-actions-left mt-16">
-            <Link href="/money" className="btn-primary">
-              Set up accounts
-            </Link>
-            <Link href="/loans" className="pill">
-              Add loans
-            </Link>
-            <Link href="/family" className="pill">
-              Add family members
-            </Link>
-          </div>
-        </section>
-      ) : null}
+      {!hasAnyData ? <OnboardingChecklist /> : null}
 
       <section className="grid" aria-label="Primary financial metrics">
-        <article className="card card-hero-accent">
+        <SpotlightCard variant="forest">
+          <svg
+            viewBox="0 0 220 150"
+            fill="none"
+            className="spotlight-contour"
+            aria-hidden="true"
+          >
+            <path d="M20 140C65 92 108 118 158 58C184 26 204 20 220 18" stroke="#CDEEDB" strokeWidth="1.5" />
+            <path d="M48 150C90 112 132 132 178 76C198 52 212 46 226 42" stroke="#A8D99A" strokeWidth="1.2" />
+            <circle cx="158" cy="58" r="5" fill="#A8D99A" />
+          </svg>
           <div className="metric-label">
             <span>Recorded cash</span>
-            <WalletCards size={17} aria-hidden="true" />
+            <span className="domain-tile domain-tile-forest">
+              <WalletCards size={17} aria-hidden="true" />
+            </span>
           </div>
           <div className="metric">
             <MoneyValue paise={accounts.length > 0 ? cashPosition.totalRecordedCashPaise : null} unknownLabel="No accounts" />
           </div>
           <div className="metric-note tabular-nums">
-            Unallocated: <MoneyValue paise={accounts.length > 0 ? cashPosition.unallocatedAvailableCashPaise : null} unknownLabel="—" />
-            {" · "}Earmarked: <MoneyValue paise={cashPosition.totalEarmarkedSavingsPaise} />
+            <span style={{ whiteSpace: "nowrap" }}>
+              Unallocated: <MoneyValue paise={accounts.length > 0 ? cashPosition.unallocatedAvailableCashPaise : null} unknownLabel="—" />
+            </span>
+            {" · "}
+            <span style={{ whiteSpace: "nowrap" }}>
+              Earmarked: <MoneyValue paise={cashPosition.totalEarmarkedSavingsPaise} />
+            </span>
           </div>
-        </article>
+        </SpotlightCard>
 
         <article className="card">
           <div className="metric-label">
@@ -298,9 +303,12 @@ export function TodayView() {
             </Link>
           </div>
           {upcomingItems.length === 0 ? (
-            <div className="empty">
-              <strong>No upcoming dues</strong>
-              Add recurring obligations in Family or set loan due dates to track them here.
+            <div className="empty empty-illustrated">
+              <EmptyIllustration kind="no-obligations" size={64} />
+              <div>
+                <strong>No upcoming dues</strong>
+                Add recurring obligations in Family or set loan due dates to track them here.
+              </div>
             </div>
           ) : (
             <div className="dues">
@@ -339,9 +347,12 @@ export function TodayView() {
             </Link>
           </div>
           {recentEvents.length === 0 ? (
-            <div className="empty">
-              <strong>No ledger entries yet</strong>
-              Use Add to record income, expenses, transfers, loan payments, or savings earmarks.
+            <div className="empty empty-illustrated">
+              <EmptyIllustration kind="no-transactions" size={64} />
+              <div>
+                <strong>No ledger entries yet</strong>
+                Use Add to record income, expenses, transfers, loan payments, or savings earmarks.
+              </div>
             </div>
           ) : (
             <div className="dues">
@@ -349,15 +360,20 @@ export function TodayView() {
                 <Link
                   key={ev.eventId}
                   href={`/money/transactions/${encodeURIComponent(ev.eventId)}`}
-                  className="due due-link"
+                  className="due due-link row-enter"
                 >
-                  <div>
-                    <b>{ev.category || ev.effectiveType}</b>
-                    <small>
-                      {formatShortDate(ev.occurredDate)}
-                      {ev.accountId ? ` · ${accountNameMap.get(ev.accountId) ?? ev.accountId}` : ""}
-                      {ev.toAccountId ? ` → ${accountNameMap.get(ev.toAccountId) ?? ev.toAccountId}` : ""}
-                    </small>
+                  <div className="row-start">
+                    <span className="domain-tile">
+                      <DomainIcon name={categoryIconName(ev.category || ev.effectiveType)} size={18} />
+                    </span>
+                    <div>
+                      <b>{ev.category || ev.effectiveType}</b>
+                      <small>
+                        {formatShortDate(ev.occurredDate)}
+                        {ev.accountId ? ` · ${accountNameMap.get(ev.accountId) ?? ev.accountId}` : ""}
+                        {ev.toAccountId ? ` → ${accountNameMap.get(ev.toAccountId) ?? ev.toAccountId}` : ""}
+                      </small>
+                    </div>
                   </div>
                   <div className="row-end">
                     <MoneyValue paise={ev.amountPaise} />
@@ -424,6 +440,30 @@ export function TodayView() {
           </div>
         </article>
       </section>
+
+      {goldVaultSummary.goldLoans.length > 0 ? (
+        <SpotlightCard variant="gold">
+          <div className="gold-hero-card">
+            <div className="row-start">
+              <span className="domain-tile domain-tile-gold">
+                <Gem size={18} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="section-title">Gold Vault preview</h2>
+                <p className="section-sub tabular-nums">
+                  {goldVaultSummary.goldLoans.length} pledged{" "}
+                  {goldVaultSummary.goldLoans.length === 1 ? "item" : "items"} ·{" "}
+                  {formatWeight(goldVaultSummary.totalWeightMg, "sovereign")} · Interest paid:{" "}
+                  <MoneyValue paise={goldVaultSummary.totalActualInterestPaidPaise} />
+                </p>
+              </div>
+            </div>
+            <Link href="/gold-vault" className="pill">
+              Open Gold Vault <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          </div>
+        </SpotlightCard>
+      ) : null}
     </div>
   );
 }

@@ -6,7 +6,10 @@ import { Gem, Plus } from "lucide-react";
 import { formatBasisPoints, formatShortDate } from "@/lib/finance/primitives";
 import { LOAN_TYPE_LABELS } from "@/lib/finance/types";
 import { useOffdue } from "@/components/auth-provider";
+import { DomainIcon, loanTypeIconName } from "@/components/icons/category-icons";
+import { EmptyIllustration } from "@/components/icons/empty-illustrations";
 import { MoneyValue } from "@/components/ui/money-value";
+import { SpotlightCard } from "@/components/ui/spotlight-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 type LoanTab = "active" | "closed" | "reconciliation";
@@ -60,7 +63,7 @@ export function LoansView() {
           <div className="metric-note">Unallocated payments or unknown terms</div>
         </article>
 
-        <article className="card card-gold-accent">
+        <SpotlightCard variant="gold">
           <div className="metric-label">
             <span>Gold Vault</span>
             <Gem size={16} aria-hidden="true" />
@@ -71,7 +74,7 @@ export function LoansView() {
           <div className="metric-note">
             <Link href="/gold-vault" className="text-link">Open Gold Vault →</Link>
           </div>
-        </article>
+        </SpotlightCard>
       </section>
 
       <section className="card">
@@ -118,9 +121,12 @@ export function LoansView() {
         </div>
 
         {filtered.length === 0 ? (
-          <div className="empty">
-            <strong>No loans in this view</strong>
-            Use Add loan to track personal, home, gold, vehicle, consumer, or informal loans. Unknown terms can be left blank.
+          <div className="empty empty-illustrated">
+            <EmptyIllustration kind={tab === "closed" ? "loan-closed" : "no-loans"} size={64} />
+            <div>
+              <strong>No loans in this view</strong>
+              Use Add loan to track personal, home, gold, vehicle, consumer, or informal loans. Unknown terms can be left blank.
+            </div>
           </div>
         ) : (
           <div className="grid-cards mt-16">
@@ -130,12 +136,17 @@ export function LoansView() {
                   ? `/gold-vault/${encodeURIComponent(ls.loan.loanId)}`
                   : `/loans/${encodeURIComponent(ls.loan.loanId)}`;
               return (
-                <Link key={ls.loan.loanId} href={targetHref} className="subcard subcard-link">
+                <Link key={ls.loan.loanId} href={targetHref} className="subcard subcard-link row-enter">
                   <div className="card-head-row">
-                    <div>
-                      <strong>{ls.loan.name}</strong>
-                      <div className="muted small-text">
-                        {LOAN_TYPE_LABELS[ls.loan.loanType]} · {ls.loan.lender}
+                    <div className="row-start">
+                      <span className={`domain-tile ${ls.loan.loanType === "gold" ? "domain-tile-gold" : ""}`}>
+                        <DomainIcon name={loanTypeIconName(ls.loan.loanType)} size={18} />
+                      </span>
+                      <div>
+                        <strong>{ls.loan.name}</strong>
+                        <div className="muted small-text">
+                          {LOAN_TYPE_LABELS[ls.loan.loanType]} · {ls.loan.lender}
+                        </div>
                       </div>
                     </div>
                     <StatusBadge

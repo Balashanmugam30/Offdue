@@ -2,7 +2,7 @@
 
 Private family finance workspace built with Next.js App Router, React, TypeScript, Tailwind CSS, and Firebase (Spark free-tier target).
 
-> **Current stage:** Master Prompt 01 (Functional Product, Secure Synchronization & Financial Engine). Visual polish, final custom brand assets, signature motion choreography, encrypted full backup/restore, and production release belong to Master Prompt 02.
+> **Current stage:** Master Prompt 02 — Botanical Luminescence Release Candidate (`1.0.0-rc1`). Local design, M01–M18 motion, custom brand/category/jewellery/empty-state SVGs, hardened Firestore rules, encrypted client-side backup & dry-run restore, 3-session sync, and cross-browser E2E are complete and verified. Production cloud use awaits owner-approved Firebase Spark (`asia-south1`) provisioning, member UID enrollment, and 3-phone physical Android verification.
 
 ## Local setup
 1. Use Node.js 24.x (`>=24.12.0 <25`), npm 11+, and JDK 25+ (for Auth/Firestore emulators).
@@ -13,11 +13,16 @@ Private family finance workspace built with Next.js App Router, React, TypeScrip
 ## Verification commands
 - `npm run typecheck` — TypeScript strict check
 - `npm run lint` — ESLint
-- `npm run test:unit` — Integer-paise primitives, deterministic ledger engine, forecasting, CSV/`.ics` tests
-- `firebase emulators:exec --only auth,firestore --project demo-offdue "npm run test:rules"` — 35-scenario Firestore Security Rules matrix
-- `firebase emulators:exec --only auth,firestore --project demo-offdue "node scripts/run-e2e.mjs"` — Playwright E2E, multi-session sync, offline/reconnect, 7-viewport responsive, and axe-core WCAG A/AA checks
-- `npm run build` — Clean production build (without emulator env vars)
-- `npm run icons:generate` — Regenerate provisional PWA PNG icons
+- `npm run test:unit` — Integer-paise primitives, deterministic ledger engine, anomaly invariants, forecasting, CSV/`.ics`, and Web Crypto AES-256-GCM backup/restore tests (**41 tests**)
+- `firebase emulators:exec --only auth,firestore --project demo-offdue "npm run test:rules"` — **40-scenario** Firestore Security Rules matrix (including normalized goal milestones, balanced postings, correction refs, verified loan closure, and strict calendar dates)
+- `firebase emulators:exec --only auth,firestore --project demo-offdue "node scripts/run-e2e.mjs"` — Playwright Chromium 3-session sync, normalized milestone, encrypted backup round-trip, offline pending/reconnect, 7-viewport responsive, axe-core WCAG A/AA, plus Firefox & WebKit smoke checks
+- `npm run build` — Clean cloud-safe production build (without emulator env vars)
+- `npm run icons:generate` — Regenerate 2× supersampled anti-aliased PWA PNG icons from `public/icons/icon.svg`
+
+## Operations & Design Guides
+- Design & Brand: [docs/design/DESIGN_SYSTEM.md](docs/design/DESIGN_SYSTEM.md), [docs/design/BRAND_GUIDELINES.md](docs/design/BRAND_GUIDELINES.md), [docs/design/MOTION_INVENTORY.md](docs/design/MOTION_INVENTORY.md)
+- Operations: [docs/operations/FIREBASE_PROVISIONING.md](docs/operations/FIREBASE_PROVISIONING.md), [docs/operations/FAMILY_ONBOARDING.md](docs/operations/FAMILY_ONBOARDING.md), [docs/operations/BACKUP_AND_RECOVERY.md](docs/operations/BACKUP_AND_RECOVERY.md), [docs/operations/ANDROID_INSTALL.md](docs/operations/ANDROID_INSTALL.md), [docs/operations/RELEASE_AND_ROLLBACK.md](docs/operations/RELEASE_AND_ROLLBACK.md)
+- Reports: [report.md](report.md), [docs/reports/MASTER_02_FINAL_RELEASE_REPORT.md](docs/reports/MASTER_02_FINAL_RELEASE_REPORT.md), [docs/reports/MASTER_01_FUNCTIONAL_PRODUCT_REPORT.md](docs/reports/MASTER_01_FUNCTIONAL_PRODUCT_REPORT.md), [docs/reports/PHASE_01_FOUNDATION_REPORT.md](docs/reports/PHASE_01_FOUNDATION_REPORT.md)
 
 ## Security & privacy
 - Closed single-family workspace; client self-enrollment and role escalation are denied.

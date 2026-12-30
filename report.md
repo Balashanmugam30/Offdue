@@ -1,30 +1,28 @@
-# Offdue — Master Prompt 02 Final Release Summary (`report.md`)
+# Offdue — Final Family Release Summary (`report.md`)
 
-**Overall verdict: CONDITIONAL** (local release candidate `1.0.0-rc1` — all visual, motion `M01`–`M18`, custom brand/icons/illustrations, hardened rules, encrypted backup/restore, 3-session sync, cross-browser E2E, dependency audit, clean cloud-safe build, GitHub push, and fail-closed Vercel preview checks **PASS**; cloud Firebase Spark `asia-south1` provisioning, real member UID enrollment, and 3-phone physical Android verification remain **BLOCKED** pending owner inputs/devices, and local `/signin` Lighthouse Perf remains below `90`).
+**Overall verdict: CONDITIONAL** (`1.0.0` Signature Edition — Botanical Luminescence is **LIVE on production** at **https://offdue.vercel.app** as **`Cloud ready`** with sculpted `od` monogram, **44 custom animated SVG icons**, floating forest desktop rail, floating botanical mobile dock, `motion` `15.0.3` spring physics `S01`–`S24`, **42/42** unit + isolated recovery tests, **40/40** Firestore rules, **4/4** cross-browser E2E + 5-route `axe-core`, DevTools `/today` LCP `352 ms` / CLS `0.0232`, and **5/5** public Vercel env vars for Spark project **`offdue-family`**. Live Google sign-in and 3-phone family use await the owner's 3-click Console activation of Firestore Standard `asia-south1`, Google Sign-In + `offdue.vercel.app`, rules deploy, UID enrollment, and physical Android install checks.)
 
-- **Full 48-gate report (`A01`–`D12`):** [docs/reports/MASTER_02_FINAL_RELEASE_REPORT.md](docs/reports/MASTER_02_FINAL_RELEASE_REPORT.md)
-- **Motion inventory (`M01`–`M18`):** [docs/design/MOTION_INVENTORY.md](docs/design/MOTION_INVENTORY.md)
+- **Full Signature Edition report (30-item table):** [docs/reports/OFFDUE_FINAL_FAMILY_RELEASE_REPORT.md](docs/reports/OFFDUE_FINAL_FAMILY_RELEASE_REPORT.md)
+- **Motion inventory (`S01`–`S24`):** [docs/design/MOTION_INVENTORY.md](docs/design/MOTION_INVENTORY.md)
 - **Operations guides:** [Firebase Provisioning](docs/operations/FIREBASE_PROVISIONING.md) · [Family Onboarding](docs/operations/FAMILY_ONBOARDING.md) · [Backup & Recovery](docs/operations/BACKUP_AND_RECOVERY.md) · [Android Install](docs/operations/ANDROID_INSTALL.md) · [Release & Rollback](docs/operations/RELEASE_AND_ROLLBACK.md)
-- **Preserved prior reports:** [Master Prompt 01 Report](docs/reports/MASTER_01_FUNCTIONAL_PRODUCT_REPORT.md) · [Master 02 Handoff](docs/MASTER_02_HANDOFF.md) · [Phase 1A Report](docs/reports/PHASE_01_FOUNDATION_REPORT.md)
+- **Preserved prior reports:** [Master 02 Report](docs/reports/MASTER_02_FINAL_RELEASE_REPORT.md) · [Master 01 Report](docs/reports/MASTER_01_FUNCTIONAL_PRODUCT_REPORT.md) · [Master 02 Handoff](docs/MASTER_02_HANDOFF.md) · [Phase 1A Report](docs/reports/PHASE_01_FOUNDATION_REPORT.md)
 
 | Check | Result | Evidence |
 |---|---|---|
-| TypeScript (`npm run typecheck`) | **PASS** (exit 0) | `tsc --noEmit` |
-| ESLint (`npm run lint`) | **PASS** (exit 0, 0 warnings) | `eslint` |
-| Dependency tree & `npm audit` | **PASS** (**0 vulnerabilities** full & prod) | `npm ls --depth=0` exit 0 |
-| Unit & crypto tests (`npm run test:unit`) | **PASS 41/41** | `finance` (16), `engine` (16), `backup` (9) |
-| Firestore security rules (`demo-offdue`) | **PASS 40/40** (+ 104/104 rules-author checks) | Normalized goal milestones, balanced postings, correction refs, verified loan closure, strict dates |
-| Cross-browser E2E + 3-session sync + backup + axe | **PASS 4/4** (exit 0, 1.2m) | Chromium (2/2, 7 widths, 5-route axe), Firefox `146.0.1` (1/1), WebKit `26.0` (1/1); 16 PNGs in `docs/evidence/master-02/screenshots/` |
-| DevTools authenticated `/today` (Chrome `145.0.7632.6`) | **PASS** (**CLS `0.001`**, 0 errors/warnings, 1 active SW) | `docs/evidence/master-02/devtools/authenticated-today.json` |
-| Lighthouse `12.8.2` (`/signin`, 3 cold runs each) | **A11y `100` / BP `100`**; Mobile Perf **`61`** (LCP `3860 ms`, TBT `1768 ms`), Desktop **`79`** (LCP `862 ms`, TBT `443 ms`) | `docs/evidence/master-02/lighthouse/summary.json` (see report §3 for root cause & post-CSS note) |
-| Clean cloud-safe production build | **PASS** (exit 0, `23/23` routes, **0** emulator host/secret leaks) | Next.js `16.5.3` Turbopack |
-| GitHub push (`feat/offdue-final-release`) | **PASS** (no force-push) | Tested app SHA: `a1f1fc1407eea351f1968fd7d42e268310b84967` |
-| Vercel preview deployment | **PASS** (`dpl_6qvMA1919oJtEd4dQWdNh5q2fFc7`, `READY`, fail-closed) | https://offdue-gfqlalw3e-balashanmugam-ss-projects-171c4097.vercel.app (`envs: []`, HTTP 200 `/signin` `Config pending`, `/manifest.webmanifest`, `/sw.js`) |
-| Firebase cloud provisioning (`asia-south1`, Spark) | **BLOCKED** (owner inputs required) | No Offdue project exists yet; production promotion held |
-| 3 physical Android phone verification | **BLOCKED** (owner devices required) | Manual install & offline verification pending |
+| TypeScript & ESLint | **PASS** (exit `0`, 0 warnings) | `tsc --noEmit`, `eslint` |
+| Unit & isolated recovery drill | **PASS 42/42** | `finance` (16), `engine` (16), `backup` (9), `recovery-drill` (1) |
+| Production dependency audit | **PASS — `0 vulnerabilities`** | `npm audit --omit=dev` (1 dev-only `minimatch` in full audit) |
+| Firestore security rules (`demo-offdue`) | **PASS 40/40** (+104/104 checks) | Unchanged since Master 02 |
+| Cross-browser E2E + 3-session sync + backup + axe | **PASS 4/4** (`3.3m`) | Chromium (2/2, 7 widths, 5-route axe: 0 violations), Firefox `146.0.1`, WebKit `26.0`; 17 PNGs in `docs/evidence/final-family-release/screenshots/` |
+| DevTools authenticated `/today` (Chrome `145.0.7632.6`) | **PASS** | LCP `352 ms`, CLS `0.0232`, `0` long tasks, DCL `22 ms`, load `131 ms`, `1` active SW |
+| Lighthouse `12.8.2` (`/signin`) | **A11y `100` / BP `100` / CLS `0.0079`**; Mobile run 1/3 Perf **`56`** | LCP `4172 ms`, TBT `2733 ms`; runs 2–3 & desktop timed out at `240s` ([mobile-run-1.json](docs/evidence/final-family-release/lighthouse/mobile-run-1.json)) |
+| Clean cloud-safe build & leak scan | **PASS** (`23/23` routes) | `0` host/secret leaks in `.next/static/` & staged diff |
+| GitHub push (`feat/offdue-final-release`) | **PASS** (no force-push) | Tested app SHA: `27c8900502ec1f67394789d5d8516e7c30171276` |
+| Vercel production deployment | **PASS — `READY`** | `dpl_977ExGcaTrdfYwCKnm6LvfVrh3Lr` → **https://offdue.vercel.app** (**`Cloud ready`**, `Config pending: False`, `Emulator sign-in: False`, 5/5 envs, 0 emulator vars) |
+| Firebase `offdue-family` Firestore/Auth/UIDs | **BLOCKED** (3 owner clicks) | Spark project + Web App created; Firestore `asia-south1`, Google Auth, rules deploy, UID enrollment pending |
+| 3 physical Android phone verification | **BLOCKED** (owner devices) | Chrome PWA install & offline check pending |
 
 ## Revisions
-- **Tested app revision:** `a1f1fc1407eea351f1968fd7d42e268310b84967` (`feat/offdue-final-release`)
-- **Production deployment (unchanged):** `dpl_3tGkLAqiYpwS5bomaRzRdgFR9Thp` (`https://offdue.vercel.app`, fail-closed Master 01 checkpoint)
-- **New preview deployment:** `dpl_6qvMA1919oJtEd4dQWdNh5q2fFc7` (exact match to `a1f1fc1407eea351f1968fd7d42e268310b84967`)
-- **Docs-only report commit:** separate commit on `feat/offdue-final-release` referencing `a1f1fc1407eea351f1968fd7d42e268310b84967`.
+- **Tested app revision:** `27c8900502ec1f67394789d5d8516e7c30171276` (`feat/offdue-final-release`)
+- **Production deployment:** `dpl_977ExGcaTrdfYwCKnm6LvfVrh3Lr` (`https://offdue.vercel.app`, `Cloud ready`)
+- **Previous fail-closed checkpoints:** `dpl_6qvMA1919oJtEd4dQWdNh5q2fFc7` (Master 02 preview `a1f1fc1`), `dpl_3tGkLAqiYpwS5bomaRzRdgFR9Thp` (Master 01 prod `bd60e48`).

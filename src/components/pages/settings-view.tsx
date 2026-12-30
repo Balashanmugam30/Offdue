@@ -29,6 +29,7 @@ import {
 import { useOffdue } from "@/components/auth-provider";
 import { BrandMark } from "@/components/brand-mark";
 import { BackupRestorePanel } from "@/components/ui/backup-restore-panel";
+import { InstallPwaButton } from "@/components/ui/install-pwa-button";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 export function SettingsView() {
@@ -293,11 +294,16 @@ export function SettingsView() {
       </section>
 
       <section className="card">
-        <h2 className="section-title">Install on Android</h2>
-        <p className="section-sub">Use Chrome&apos;s menu to install Offdue as an app with shell-only offline caching.</p>
+        <div className="card-head-row">
+          <div>
+            <h2 className="section-title">Install on Android</h2>
+            <p className="section-sub">Install Offdue as a standalone app with shell-only offline caching.</p>
+          </div>
+          <InstallPwaButton />
+        </div>
         <ol className="plain-list mt-12 small-text muted">
           <li>Open Offdue in Chrome on Android and sign in with an authorized Google account.</li>
-          <li>Tap the three-dot menu and choose &ldquo;Install app&rdquo; or &ldquo;Add to Home screen&rdquo;.</li>
+          <li>Tap Install Offdue above (or Chrome&apos;s three-dot menu → &ldquo;Install app&rdquo;).</li>
           <li>Only static shell assets are cached by the service worker; private data is never stored in Cache Storage.</li>
         </ol>
       </section>

@@ -1,18 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Offdue mark">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
   <defs>
-    <linearGradient id="od-bg" x1="8" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#228552"/>
-      <stop offset="1" stop-color="#133D2B"/>
+    <linearGradient id="od-bg" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E7B4C"/>
+      <stop offset="56%" stop-color="#134530"/>
+      <stop offset="100%" stop-color="#0C261B"/>
     </linearGradient>
-    <radialGradient id="od-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(50 12) rotate(135) scale(44)">
-      <stop offset="0" stop-color="#A8D99A" stop-opacity="0.34"/>
-      <stop offset="1" stop-color="#A8D99A" stop-opacity="0"/>
+    <radialGradient id="od-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(48 14) rotate(135) scale(46)">
+      <stop offset="0%" stop-color="#C9E8B0" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#C9E8B0" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="od-loop" x1="12" y1="48" x2="50" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CDEEDB"/>
+      <stop offset="65%" stop-color="#F8FAF4"/>
+      <stop offset="100%" stop-color="#C9E8B0"/>
+    </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="16" fill="url(#od-bg)"/>
-  <rect width="64" height="64" rx="16" fill="url(#od-glow)"/>
-  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#BDE6AE" stroke-opacity="0.22" stroke-width="1.5"/>
-  <path d="M47.8 25.4A17 17 0 1 1 39.2 16.6" stroke="#CDEEDB" stroke-width="4.4" stroke-linecap="round"/>
-  <path d="M23.5 32.8L29.6 38.9L47.8 20.6" stroke="#FDFDFC" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="47.8" cy="20.6" r="2.2" fill="#A8D99A"/>
+  <rect width="64" height="64" rx="17" fill="url(#od-bg)"/>
+  <rect width="64" height="64" rx="17" fill="url(#od-glow)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="16.25" stroke="#C9E8B0" stroke-opacity="0.24" stroke-width="1.5"/>
+  <!-- Sculpted Offdue "od" botanical monogram: open loop + rising release stem -->
+  <path d="M40.5 34.5C40.5 42.2 34.2 48.2 26.5 48.2C18.8 48.2 12.8 42.1 12.8 34.5C12.8 26.8 18.8 20.8 26.5 20.8C34.2 20.8 40.5 26.8 40.5 34.5ZM40.5 34.5V19.2" stroke="url(#od-loop)" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Inner release arc echoing "d" counter and forward progress -->
+  <path d="M47 18.2C49.4 23.4 49.4 30.2 46.2 35.8" stroke="#C9E8B0" stroke-width="3.6" stroke-linecap="round" stroke-opacity="0.9"/>
+  <!-- Signature leaf-seed apex floating cleanly above the stem -->
+  <circle cx="40.5" cy="11.2" r="2.9" fill="#C9E8B0"/>
 </svg>

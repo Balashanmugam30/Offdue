@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Offdue dark-surface mark">
-  <rect width="64" height="64" rx="16" fill="#163726" stroke="#69C892" stroke-opacity="0.35" stroke-width="1.5"/>
-  <path d="M47.8 25.4A17 17 0 1 1 39.2 16.6" stroke="#69C892" stroke-width="4.4" stroke-linecap="round"/>
-  <path d="M23.5 32.8L29.6 38.9L47.8 20.6" stroke="#E7EEE9" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="47.8" cy="20.6" r="2.2" fill="#BDE6AE"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <rect width="64" height="64" rx="17" fill="#133D2B"/>
+  <path d="M40.5 34.5C40.5 42.2 34.2 48.2 26.5 48.2C18.8 48.2 12.8 42.1 12.8 34.5C12.8 26.8 18.8 20.8 26.5 20.8C34.2 20.8 40.5 26.8 40.5 34.5ZM40.5 34.5V19.2" stroke="#69C892" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M47 18.2C49.4 23.4 49.4 30.2 46.2 35.8" stroke="#C9E8B0" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="40.5" cy="11.2" r="2.9" fill="#C9E8B0"/>
 </svg>

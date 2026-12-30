@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { useOffdue } from "@/components/auth-provider";
 import { EmptyIllustration } from "@/components/icons/empty-illustrations";
+import { InstallPwaButton } from "./install-pwa-button";
 
 /**
  * C7 — Guided family onboarding checklist (completely separate from synthetic demo fixtures).
@@ -85,6 +86,12 @@ export function OnboardingChecklist() {
             </Link>
           </div>
         ))}
+      </div>
+      <div className="empty mt-16">
+        <strong>Install Offdue on your phone</strong>
+        <div className="mt-8">
+          <InstallPwaButton />
+        </div>
       </div>
     </section>
   );

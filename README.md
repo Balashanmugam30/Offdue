@@ -2,7 +2,7 @@
 
 Private family finance workspace built with Next.js App Router, React, TypeScript, Tailwind CSS, and Firebase (Spark free-tier target).
 
-> **Current stage:** Master Prompt 02 — Botanical Luminescence Release Candidate (`1.0.0-rc1`). Local design, M01–M18 motion, custom brand/category/jewellery/empty-state SVGs, hardened Firestore rules, encrypted client-side backup & dry-run restore, 3-session sync, and cross-browser E2E are complete and verified. Production cloud use awaits owner-approved Firebase Spark (`asia-south1`) provisioning, member UID enrollment, and 3-phone physical Android verification.
+> **Current stage:** Offdue `1.0.0` — **Signature Edition (Botanical Luminescence)**. Sculpted `od` botanical monogram (`S01`), `motion` `15.0.3` spring physics (`S01`–`S24`), **44 original custom animated SVG icons** (+ 5 jewellery + 10 empty-state illustrations = **59 vector assets**), floating forest desktop navigation rail, floating botanical mobile bottom dock, `Install Offdue` PWA control, hardened Firestore rules (**40/40**), encrypted backup v2 & isolated recovery drill (**42/42** unit tests), 3-session sync & 5-route `axe-core` E2E (**4/4** across Chromium/Firefox/WebKit). Dedicated Firebase Spark project **`offdue-family`** is created with all 5 public Vercel env vars configured; Firestore Standard (`asia-south1`) database creation, Google Sign-In enablement, rules deployment, UID enrollment, and 3-phone Android verification await owner clicks.
 
 ## Local setup
 1. Use Node.js 24.x (`>=24.12.0 <25`), npm 11+, and JDK 25+ (for Auth/Firestore emulators).
@@ -13,7 +13,7 @@ Private family finance workspace built with Next.js App Router, React, TypeScrip
 ## Verification commands
 - `npm run typecheck` — TypeScript strict check
 - `npm run lint` — ESLint
-- `npm run test:unit` — Integer-paise primitives, deterministic ledger engine, anomaly invariants, forecasting, CSV/`.ics`, and Web Crypto AES-256-GCM backup/restore tests (**41 tests**)
+- `npm run test:unit` — Integer-paise primitives, deterministic ledger engine, anomaly invariants, forecasting, CSV/`.ics`, Web Crypto AES-256-GCM backup/restore, and isolated recovery drill (**42 tests**)
 - `firebase emulators:exec --only auth,firestore --project demo-offdue "npm run test:rules"` — **40-scenario** Firestore Security Rules matrix (including normalized goal milestones, balanced postings, correction refs, verified loan closure, and strict calendar dates)
 - `firebase emulators:exec --only auth,firestore --project demo-offdue "node scripts/run-e2e.mjs"` — Playwright Chromium 3-session sync, normalized milestone, encrypted backup round-trip, offline pending/reconnect, 7-viewport responsive, axe-core WCAG A/AA, plus Firefox & WebKit smoke checks
 - `npm run build` — Clean cloud-safe production build (without emulator env vars)

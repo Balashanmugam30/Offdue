@@ -296,7 +296,7 @@ export function BackupRestorePanel() {
       <section className="card">
         <div className="card-head-row">
           <div className="row-start">
-            <DomainIcon name="secure-backup" size={24} />
+            <DomainIcon name="backup" size={24} />
             <div>
               <h2 className="section-title">Encrypted full backup (AES-256-GCM)</h2>
               <p className="section-sub">

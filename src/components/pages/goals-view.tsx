@@ -166,7 +166,7 @@ export function GoalsView() {
                 <div className="card-head-row">
                   <div className="row-start">
                     <span className="domain-tile">
-                      <DomainIcon name={gs.goal.goalType === "education" ? "education" : "savings"} size={18} />
+                      <DomainIcon name={gs.goal.goalType === "education" ? "education" : "savings-allocation"} size={18} />
                     </span>
                     <div>
                       <strong>{gs.goal.name}</strong>

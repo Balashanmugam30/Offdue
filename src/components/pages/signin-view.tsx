@@ -126,7 +126,7 @@ export function SignInView() {
           {status === "config-unavailable" ? (
             <div className="alert alert-warn mt-16" role="status">
               <div>
-                <strong>Firebase web configuration unavailable.</strong> {statusMessage}
+                <strong>Workspace connection is being finished.</strong> Private family records stay protected until setup is complete.
               </div>
             </div>
           ) : null}

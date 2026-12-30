@@ -2,8 +2,8 @@ export const BRAND = {
   name: "offdue",
   displayName: "Offdue",
   tagline: "Family finance, simplified",
-  version: "1.0.0-rc1",
-  phaseLabel: "Master Prompt 02 — Botanical Luminescence Release Candidate",
+  version: "1.0.0",
+  phaseLabel: "Signature Edition — Botanical Luminescence",
   assets: {
     provisionalLogoSvg: "/icons/icon.svg",
     markSvg: "/brand/offdue-mark.svg",

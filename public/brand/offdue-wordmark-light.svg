@@ -1,7 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 48" fill="none" role="img" aria-label="offdue">
-  <rect width="48" height="48" rx="13" fill="#1D7347"/>
-  <path d="M35.9 19.1A12.8 12.8 0 1 1 29.4 12.5" stroke="#CDEEDB" stroke-width="3.4" stroke-linecap="round"/>
-  <path d="M17.6 24.6L22.2 29.2L35.9 15.5" stroke="#FDFDFC" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="35.9" cy="15.5" r="1.7" fill="#A8D99A"/>
-  <text x="60" y="32.5" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="-0.9" fill="#131A15">offdue</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 64" width="212" height="64" fill="none">
+  <defs>
+    <linearGradient id="owl-bg" x1="6" y1="2" x2="58" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E7B4C"/>
+      <stop offset="100%" stop-color="#0C261B"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#owl-bg)"/>
+  <path d="M40.5 34.5C40.5 42.2 34.2 48.2 26.5 48.2C18.8 48.2 12.8 42.1 12.8 34.5C12.8 26.8 18.8 20.8 26.5 20.8C34.2 20.8 40.5 26.8 40.5 34.5ZM40.5 34.5V19.2" stroke="#F8FAF4" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M47 18.2C49.4 23.4 49.4 30.2 46.2 35.8" stroke="#C9E8B0" stroke-width="3.6" stroke-linecap="round"/>
+  <circle cx="40.5" cy="11.2" r="2.9" fill="#C9E8B0"/>
+  <text x="80" y="42" fill="#102E23" font-family="Plus Jakarta Sans, system-ui, sans-serif" font-size="32" font-weight="700" letter-spacing="-1.2">offdue</text>
 </svg>

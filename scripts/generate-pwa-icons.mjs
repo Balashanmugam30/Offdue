@@ -1,7 +1,7 @@
 /**
- * Generates crisp 2x-supersampled anti-aliased PNG raster icons for the final Offdue
- * brand mark (incomplete botanical progress circle + resolved checkmark + glow dot).
- * Zero external dependencies (pure Node.js zlib).
+ * Generates crisp 2x-supersampled anti-aliased PNG raster icons for the original
+ * sculpted Offdue "od" botanical monogram (open obligation loop + rising release stem
+ * + progress crescent + leaf-seed apex). Zero external dependencies (pure Node.js zlib).
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -61,74 +61,79 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 }
 
 function samplePixel(nx, ny, maskable) {
-  // Normalized coordinate space: 0..64 matching public/icons/icon.svg
   const x = nx * 64;
   const y = ny * 64;
 
-  // Rounded square mask (full bleed for maskable Android adaptive icons)
+  // Rounded squircle silhouette (full bleed for maskable Android adaptive icons)
   if (!maskable) {
-    const r = 16;
+    const r = 17;
     const dx = Math.max(0, Math.abs(x - 32) - (32 - r));
     const dy = Math.max(0, Math.abs(y - 32) - (32 - r));
     if (Math.hypot(dx, dy) > r) return [0, 0, 0, 0];
   }
 
-  // Diagonal forest gradient (#228552 -> #133D2B)
-  const t = Math.max(0, Math.min(1, (x + y - 12) / 106));
-  let cr = 34 * (1 - t) + 19 * t;
-  let cg = 133 * (1 - t) + 61 * t;
-  let cb = 82 * (1 - t) + 43 * t;
+  // Deep diagonal Botanical forest gradient (#1E7B4C -> #134530 -> #0C261B)
+  const t = Math.max(0, Math.min(1, (x + y - 8) / 112));
+  let cr = t < 0.56 ? 30 * (1 - t / 0.56) + 19 * (t / 0.56) : 19 * (1 - (t - 0.56) / 0.44) + 12 * ((t - 0.56) / 0.44);
+  let cg = t < 0.56 ? 123 * (1 - t / 0.56) + 69 * (t / 0.56) : 69 * (1 - (t - 0.56) / 0.44) + 38 * ((t - 0.56) / 0.44);
+  let cb = t < 0.56 ? 76 * (1 - t / 0.56) + 48 * (t / 0.56) : 48 * (1 - (t - 0.56) / 0.44) + 27 * ((t - 0.56) / 0.44);
 
-  // Top-right botanical radial illumination (#A8D99A @ 34%)
-  const gDist = Math.hypot(x - 50, y - 12) / 44;
+  // Upper-right luminous mint radial glow (#C9E8B0 @ 34%)
+  const gDist = Math.hypot(x - 48, y - 14) / 46;
   if (gDist < 1) {
     const ga = (1 - gDist) * 0.34;
-    cr = cr * (1 - ga) + 168 * ga;
-    cg = cg * (1 - ga) + 217 * ga;
-    cb = cb * (1 - ga) + 154 * ga;
+    cr = cr * (1 - ga) + 201 * ga;
+    cg = cg * (1 - ga) + 232 * ga;
+    cb = cb * (1 - ga) + 176 * ga;
   }
 
-  // Subtle edge rim highlight on non-maskable icons
+  // Restrained luminous edge rim on non-maskable icons
   if (!maskable) {
-    const borderDist = Math.min(x, 64 - x, y, 64 - y);
-    if (borderDist < 1.5 && borderDist >= 0.4) {
-      cr = cr * 0.8 + 189 * 0.2;
-      cg = cg * 0.8 + 230 * 0.2;
-      cb = cb * 0.8 + 174 * 0.2;
+    const r = 16.25;
+    const dx = Math.max(0, Math.abs(x - 32) - (32 - r));
+    const dy = Math.max(0, Math.abs(y - 32) - (32 - r));
+    const edge = Math.hypot(dx, dy);
+    if (edge > 15.2 && edge < 16.8) {
+      cr = cr * 0.76 + 201 * 0.24;
+      cg = cg * 0.76 + 232 * 0.24;
+      cb = cb * 0.76 + 176 * 0.24;
     }
   }
 
-  // Safe-zone scaling (maskable uses 0.72 to keep mark inside 66% inner circle)
-  const s = maskable ? 0.72 : 1.0;
+  // Safe-zone scaling for Android maskable icons (0.68 inside inner safe circle)
+  const s = maskable ? 0.68 : 1.0;
   const lx = 32 + (x - 32) / s;
   const ly = 32 + (y - 32) / s;
 
-  // Incomplete circular progress arc: center (32,32), radius 17, gap -65..-23 deg
-  const dx = lx - 32;
-  const dy = ly - 32;
-  const dist = Math.hypot(dx, dy);
-  const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const inGap = deg > -65 && deg < -23;
-  const arcHalf = 2.2;
-  const cap1 = { x: 32 + 17 * Math.cos((-65 * Math.PI) / 180), y: 32 + 17 * Math.sin((-65 * Math.PI) / 180) };
-  const cap2 = { x: 32 + 17 * Math.cos((-23 * Math.PI) / 180), y: 32 + 17 * Math.sin((-23 * Math.PI) / 180) };
-  const onArc = (!inGap && Math.abs(dist - 17) <= arcHalf) || Math.hypot(lx - cap1.x, ly - cap1.y) <= arcHalf || Math.hypot(lx - cap2.x, ly - cap2.y) <= arcHalf;
-  if (onArc) {
-    cr = 205; cg = 238; cb = 219; // #CDEEDB
+  // Sculpted "od" monogram bowl: center (26.65, 34.5), radius ~13.8
+  const bowlDist = Math.abs(Math.hypot(lx - 26.65, ly - 34.5) - 13.75);
+  // Rising "d" stem: (40.5, 34.5) -> (40.5, 19.2)
+  const stemDist = distToSegment(lx, ly, 40.5, 34.5, 40.5, 19.2);
+  if (Math.min(bowlDist, stemDist) <= 2.8) {
+    const lt = Math.max(0, Math.min(1, (lx - 12 + (48 - ly)) / 72));
+    cr = 205 * (1 - lt) + 248 * lt;
+    cg = 238 * (1 - lt) + 250 * lt;
+    cb = 219 * (1 - lt) + 244 * lt;
   }
 
-  // Ascending completion stroke (23.5,32.8 -> 29.6,38.9 -> 47.8,20.6)
-  const dCheck = Math.min(
-    distToSegment(lx, ly, 23.5, 32.8, 29.6, 38.9),
-    distToSegment(lx, ly, 29.6, 38.9, 47.8, 20.6)
-  );
-  if (dCheck <= 2.35) {
-    cr = 253; cg = 253; cb = 252; // #FDFDFC
+  // Secondary progress crescent echoing right curve (exact trig endpoints)
+  const arcCenterX = 33.5;
+  const arcCenterY = 26.9;
+  const rArc = 15.6;
+  const a1 = (-34 * Math.PI) / 180;
+  const a2 = (35 * Math.PI) / 180;
+  const ad = Math.hypot(lx - arcCenterX, ly - arcCenterY);
+  const aDeg = (Math.atan2(ly - arcCenterY, lx - arcCenterX) * 180) / Math.PI;
+  const onCrescent = aDeg >= -34 && aDeg <= 35 && Math.abs(ad - rArc) <= 1.8;
+  const capTop = Math.hypot(lx - (arcCenterX + rArc * Math.cos(a1)), ly - (arcCenterY + rArc * Math.sin(a1))) <= 1.8;
+  const capBot = Math.hypot(lx - (arcCenterX + rArc * Math.cos(a2)), ly - (arcCenterY + rArc * Math.sin(a2))) <= 1.8;
+  if (onCrescent || capTop || capBot) {
+    cr = 201; cg = 232; cb = 176; // #C9E8B0
   }
 
-  // Botanical resolution node dot at completion tip
-  if (Math.hypot(lx - 47.8, ly - 20.6) <= 2.2) {
-    cr = 168; cg = 217; cb = 154; // #A8D99A
+  // Leaf-seed apex dot floating cleanly above stem at (40.5, 11.2)
+  if (Math.hypot(lx - 40.5, ly - 11.2) <= 2.9) {
+    cr = 201; cg = 232; cb = 176; // #C9E8B0
   }
 
   return [Math.round(cr), Math.round(cg), Math.round(cb), 255];
@@ -166,4 +171,4 @@ mkdirSync(outDir, { recursive: true });
 writeFileSync(resolve(outDir, "icon-192.png"), renderSupersampledIcon(192, false));
 writeFileSync(resolve(outDir, "icon-512.png"), renderSupersampledIcon(512, false));
 writeFileSync(resolve(outDir, "icon-maskable-512.png"), renderSupersampledIcon(512, true));
-console.log("Generated supersampled icon-192.png, icon-512.png, icon-maskable-512.png");
+console.log("Generated supersampled sculpted 'od' icons: icon-192.png, icon-512.png, icon-maskable-512.png");

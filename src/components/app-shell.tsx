@@ -2,26 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, LayoutGroup, motion, MotionConfig, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import {
-  BarChart3,
-  CalendarDays,
-  Eye,
-  EyeOff,
-  Gem,
-  Home,
-  Landmark,
-  Menu,
-  Moon,
-  Plus,
-  Settings,
-  Sun,
-  Target,
-  TrendingUp,
-  Users,
-  WalletCards,
-  X,
-} from "lucide-react";
+import { X } from "lucide-react";
 import {
   getDisplayModeSnapshot,
   getPrivacyMaskSnapshot,
@@ -34,78 +17,20 @@ import {
   subscribePreferences,
 } from "@/lib/preferences";
 import { useOffdue } from "./auth-provider";
-import { BrandMark } from "./brand-mark";
+import { OffdueIcon, type OffdueIconName } from "./icons/offdue-icons";
+import { FloatingNavRail } from "./navigation/floating-nav-rail";
+import { MobileFloatingDock } from "./navigation/mobile-floating-dock";
 import { QuickAddSheet } from "./quick-add-sheet";
 import { Modal } from "./ui/modal";
 
-const PRIMARY_NAV = [
-  { href: "/today", label: "Today", icon: Home },
-  { href: "/money", label: "Money", icon: WalletCards },
-  { href: "/loans", label: "Loans", icon: Landmark },
-  { href: "/gold-vault", label: "Gold Vault", icon: Gem },
-  { href: "/family", label: "Family", icon: Users },
-  { href: "/goals", label: "Goals", icon: Target },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/forecast", label: "Forecast", icon: TrendingUp },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
+const SECONDARY_MOBILE_NAV: ReadonlyArray<{ href: string; label: string; icon: OffdueIconName }> = [
+  { href: "/gold-vault", label: "Gold Vault", icon: "gold-vault" },
+  { href: "/goals", label: "Goals", icon: "goals" },
+  { href: "/calendar", label: "Calendar", icon: "calendar" },
+  { href: "/forecast", label: "Forecast", icon: "forecast" },
+  { href: "/reports", label: "Reports", icon: "reports" },
+  { href: "/settings", label: "Settings", icon: "settings" },
 ];
-
-const SECONDARY_MOBILE_NAV = [
-  { href: "/gold-vault", label: "Gold Vault", icon: Gem },
-  { href: "/goals", label: "Goals", icon: Target },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
-  { href: "/forecast", label: "Forecast", icon: TrendingUp },
-  { href: "/reports", label: "Reports", icon: BarChart3 },
-  { href: "/settings", label: "Settings", icon: Settings },
-];
-
-function isRouteActive(pathname: string, href: string): boolean {
-  if (href === "/today" && pathname === "/") return true;
-  return pathname === href || pathname.startsWith(`${href}/`);
-}
-
-const MOBILE_SLOT_INDEX: Record<string, number> = {
-  "/today": 0,
-  "/": 0,
-  "/money": 1,
-  "/loans": 3,
-  "/family": 4,
-};
-
-function mobileActiveSlot(pathname: string): number {
-  for (const [prefix, idx] of Object.entries(MOBILE_SLOT_INDEX)) {
-    if (prefix === "/" && pathname === "/") return 0;
-    if (prefix !== "/" && (pathname === prefix || pathname.startsWith(`${prefix}/`))) return idx;
-  }
-  return -1;
-}
-
-function SidebarNav({ pathname }: { pathname: string }) {
-  const activeIdx = PRIMARY_NAV.findIndex(({ href }) => isRouteActive(pathname, href));
-  return (
-    <nav className="nav" aria-label="Main navigation">
-      <span
-        className="nav-indicator"
-        aria-hidden="true"
-        style={{
-          opacity: activeIdx >= 0 ? 1 : 0,
-          transform: `translateY(${Math.max(0, activeIdx) * 44}px)`,
-        }}
-      />
-      {PRIMARY_NAV.map(({ href, label, icon: Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          aria-current={isRouteActive(pathname, href) ? "page" : undefined}
-        >
-          <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span>{label}</span>
-        </Link>
-      ))}
-    </nav>
-  );
-}
 
 export function AppShell(props: {
   title: string;
@@ -116,8 +41,8 @@ export function AppShell(props: {
   return (
     <Suspense
       fallback={
-        <div className="app">
-          <aside className="sidebar" aria-hidden="true" />
+        <div className="app-shell">
+          <div className="floating-rail floating-rail-expanded" aria-hidden="true" />
           <main className="main">
             <header className="top">
               <div className="top-heading">
@@ -150,6 +75,7 @@ function AppShellInner({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const prefersReduced = useReducedMotion();
   const {
     status,
     statusMessage,
@@ -212,6 +138,17 @@ function AppShellInner({
           ? "dot-danger"
           : "dot-warn";
 
+  const syncIconName: OffdueIconName =
+    sync.state === "synced"
+      ? "confirmed"
+      : sync.state === "pending"
+        ? "sync"
+        : sync.state === "error"
+          ? "rejected"
+          : sync.state === "offline-cache"
+            ? "offline"
+            : "pending";
+
   const syncLabel =
     sync.state === "synced"
       ? configMode === "emulator"
@@ -235,7 +172,18 @@ function AppShellInner({
   // Fail-closed route guard: NEVER flash private content before authorization completes!
   const renderMainBody = () => {
     if (!requireAuth) return children;
-    if (status === "authorized") return children;
+    if (status === "authorized") {
+      return (
+        <motion.div
+          key={pathname}
+          initial={prefersReduced ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {children}
+        </motion.div>
+      );
+    }
     if (status === "initializing" || status === "checking-membership") {
       return (
         <section className="card page-card" aria-live="polite" aria-busy="true">
@@ -257,15 +205,17 @@ function AppShellInner({
     if (status === "config-unavailable") {
       return (
         <section className="card page-card">
-          <h2 className="section-title">Firebase configuration required</h2>
-          <p className="muted">{statusMessage}</p>
-          <div className="empty">
+          <h2 className="section-title">Workspace setup in progress</h2>
+          <p className="muted">
+            Offdue is finishing secure cloud connection setup. Your private household records stay protected until setup is complete.
+          </p>
+          <div className="empty mt-12">
             <strong>Private data stays protected</strong>
-            No financial records are displayed or stored while Firebase configuration is incomplete.
+            No financial records are displayed or stored until the family workspace is connected.
           </div>
-          <div className="form-actions-left">
+          <div className="form-actions-left mt-16">
             <Link className="btn-primary" href="/signin">
-              Open sign-in status
+              Open sign-in
             </Link>
           </div>
         </section>
@@ -278,7 +228,7 @@ function AppShellInner({
             {status === "revoked" ? "Workspace access revoked" : "Account not authorized"}
           </h2>
           <p className="muted">{statusMessage}</p>
-          <div className="form-actions-left">
+          <div className="form-actions-left mt-16">
             <Link className="btn-primary" href="/unauthorized">
               View access details
             </Link>
@@ -294,7 +244,7 @@ function AppShellInner({
         <section className="card page-card">
           <h2 className="section-title">Authentication error</h2>
           <p className="muted">{statusMessage}</p>
-          <div className="form-actions-left">
+          <div className="form-actions-left mt-16">
             <Link className="btn-primary" href="/signin">
               Return to sign in
             </Link>
@@ -308,7 +258,7 @@ function AppShellInner({
         <p className="muted">
           This private family workspace is only visible to authorized active members.
         </p>
-        <div className="form-actions-left">
+        <div className="form-actions-left mt-16">
           <Link className="btn-primary" href="/signin">
             Continue to sign in
           </Link>
@@ -318,233 +268,203 @@ function AppShellInner({
   };
 
   return (
-    <div className="app" data-display-mode={displayMode}>
-      <aside className="sidebar" aria-label="Workspace sidebar">
-        <Link href="/today" className="brand">
-          <BrandMark size={34} animateOnMount />
-          <span>offdue</span>
-        </Link>
-        <div className="workspace">
-          Family workspace
-          <strong>{workspace?.name ?? "Shared household"}</strong>
-          {configMode === "emulator" ? (
-            <span className="emulator-tag">Local demo emulator</span>
-          ) : null}
-        </div>
-        <SidebarNav pathname={pathname} />
-        <div className="sidebar-foot">
-          <div className="status" aria-live="polite">
-            <span className={`dot ${syncDotClass}`} />
-            <span>{syncLabel}</span>
-          </div>
-          <button
-            type="button"
-            className="sidebar-toggle-btn"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          >
-            {theme === "dark" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
-            <span>{theme === "dark" ? "Light appearance" : "Dark appearance"}</span>
-          </button>
-        </div>
-      </aside>
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup>
+        <div className="app-shell" data-display-mode={displayMode}>
+          <FloatingNavRail
+            pathname={pathname}
+            workspaceName={workspace?.name ?? "Shared household"}
+            configMode={configMode}
+            syncState={sync.state}
+            syncLabel={syncLabel}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+          />
 
-      <main className="main">
-        <header className="top">
-          <div className="top-heading">
-            <div className="eyebrow">{eyebrow}</div>
-            <h1>{title}</h1>
-          </div>
-          <div className="actions">
-            <span className="sync" aria-live="polite">
-              <span className={`dot ${syncDotClass}`} />
-              {syncLabel}
-            </span>
-            {status === "authorized" ? (
-              <button
-                type="button"
-                className="btn-primary desktop-add-btn"
-                onClick={() => openQuickAdd()}
-              >
-                <Plus size={17} aria-hidden="true" />
-                <span>Add</span>
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={toggleMask}
-              aria-label={privacyMasked ? "Show amounts" : "Hide amounts"}
-              aria-pressed={privacyMasked}
-              title="Visual privacy mask (display only, not security)"
-            >
-              {privacyMasked ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
-            </button>
-            <button
-              type="button"
-              className="icon-btn mobile-more-trigger"
-              aria-label="Open more destinations"
-              onClick={() => setMoreOpen(true)}
-            >
-              <Menu size={18} aria-hidden="true" />
-            </button>
-            <div className="profile-anchor">
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Open profile menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((prev) => !prev)}
-              >
-                <span className="avatar">{avatarInitial}</span>
-              </button>
-              {menuOpen ? (
-                <div className="profile-menu" role="menu">
-                  <div className="profile-meta">
-                    <strong>{member?.displayName ?? user?.displayName ?? "Not signed in"}</strong>
-                    <span className="muted">{member ? `Role: ${member.role}` : status}</span>
-                  </div>
-                  {status === "authorized" ? (
-                    <>
-                      <Link href="/settings" onClick={() => setMenuOpen(false)}>
-                        Settings
-                      </Link>
-                      <button type="button" onClick={() => { toggleTheme(); setMenuOpen(false); }}>
-                        Toggle theme
-                      </button>
-                      <button type="button" onClick={() => void handleSignOutClick(false)}>
-                        Sign out
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <Link href="/signin" onClick={() => setMenuOpen(false)}>
-                        Sign in
-                      </Link>
-                      <button type="button" onClick={() => { toggleTheme(); setMenuOpen(false); }}>
-                        Toggle theme
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </header>
-
-        {toasts.length > 0 ? (
-          <div className="toast-stack" aria-live="polite">
-            {toasts.map((t) => (
-              <div key={t.id} className={`toast toast-${t.tone}`}>
-                <span>{t.message}</span>
+          <main className="main">
+            <header className="top top-elevated">
+              <div className="top-heading">
+                <div className="eyebrow">{eyebrow}</div>
+                <h1>{title}</h1>
+              </div>
+              <div className="actions">
+                <span className="sync-chip" aria-live="polite">
+                  <span className={`dot ${syncDotClass}`} />
+                  <OffdueIcon name={syncIconName} size={15} animated={sync.state === "pending"} />
+                  <span>{syncLabel}</span>
+                </span>
+                {status === "authorized" ? (
+                  <motion.button
+                    type="button"
+                    className="btn-primary desktop-add-btn"
+                    whileTap={prefersReduced ? undefined : { scale: 0.96 }}
+                    onClick={() => openQuickAdd()}
+                  >
+                    <OffdueIcon name="quick-add" size={16} />
+                    <span>Add</span>
+                  </motion.button>
+                ) : null}
                 <button
                   type="button"
-                  className="toast-close"
-                  aria-label="Dismiss notification"
-                  onClick={() => dismissToast(t.id)}
+                  className="icon-btn"
+                  onClick={toggleMask}
+                  aria-label={privacyMasked ? "Show amounts" : "Hide amounts"}
+                  aria-pressed={privacyMasked}
+                  title="Visual privacy mask (display only, not security)"
                 >
-                  <X size={14} aria-hidden="true" />
+                  <OffdueIcon name="privacy" size={18} active={privacyMasked} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn mobile-more-trigger"
+                  aria-label="Open more destinations"
+                  onClick={() => setMoreOpen(true)}
+                >
+                  <OffdueIcon name="more" size={18} />
+                </button>
+                <div className="profile-anchor">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Open profile menu"
+                    aria-expanded={menuOpen}
+                    onClick={() => setMenuOpen((prev) => !prev)}
+                  >
+                    <span className="avatar">{avatarInitial}</span>
+                  </button>
+                  <AnimatePresence>
+                    {menuOpen ? (
+                      <motion.div
+                        className="profile-menu"
+                        role="menu"
+                        initial={prefersReduced ? false : { opacity: 0, y: -6, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: -4, scale: 0.98 }}
+                        transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        <div className="profile-meta">
+                          <strong>{member?.displayName ?? user?.displayName ?? "Not signed in"}</strong>
+                          <span className="muted">{member ? `Role: ${member.role}` : status}</span>
+                        </div>
+                        {status === "authorized" ? (
+                          <>
+                            <Link href="/settings" onClick={() => setMenuOpen(false)}>
+                              Settings
+                            </Link>
+                            <button type="button" onClick={() => { toggleTheme(); setMenuOpen(false); }}>
+                              Toggle theme
+                            </button>
+                            <button type="button" onClick={() => void handleSignOutClick(false)}>
+                              Sign out
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <Link href="/signin" onClick={() => setMenuOpen(false)}>
+                              Sign in
+                            </Link>
+                            <button type="button" onClick={() => { toggleTheme(); setMenuOpen(false); }}>
+                              Toggle theme
+                            </button>
+                          </>
+                        )}
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </div>
+              </div>
+            </header>
+
+            <AnimatePresence initial={false}>
+              {toasts.length > 0 ? (
+                <div className="toast-stack" aria-live="polite">
+                  {toasts.map((t) => (
+                    <motion.div
+                      key={t.id}
+                      layout
+                      initial={prefersReduced ? false : { opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                      className={`toast toast-${t.tone}`}
+                    >
+                      <span>{t.message}</span>
+                      <button
+                        type="button"
+                        className="toast-close"
+                        aria-label="Dismiss notification"
+                        onClick={() => dismissToast(t.id)}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </button>
+                    </motion.div>
+                  ))}
+                </div>
+              ) : null}
+            </AnimatePresence>
+
+            {renderMainBody()}
+          </main>
+
+          <MobileFloatingDock
+            pathname={pathname}
+            canAdd={status === "authorized"}
+            onQuickAdd={() => openQuickAdd()}
+          />
+
+          <QuickAddSheet />
+
+          <Modal
+            open={moreOpen}
+            onClose={() => setMoreOpen(false)}
+            title="More workspaces"
+            description="Secondary Offdue destinations."
+            variant="sheet"
+          >
+            <div className="quick-action-grid">
+              {SECONDARY_MOBILE_NAV.map(({ href, label, icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="quick-action-tile"
+                  onClick={() => setMoreOpen(false)}
+                >
+                  <span className="quick-action-icon">
+                    <OffdueIcon name={icon} size={20} active={pathname === href} />
+                  </span>
+                  <strong>{label}</strong>
+                </Link>
+              ))}
+            </div>
+          </Modal>
+
+          <Modal
+            open={pendingSignOutCount !== null}
+            onClose={() => setPendingSignOutCount(null)}
+            title="Pending entries have not synced yet"
+            description="Signing out now will clear local cache and could discard unsynced entries."
+            variant="dialog"
+          >
+            <div className="form-stack">
+              <div className="alert alert-warn">
+                {pendingSignOutCount} pending financial {pendingSignOutCount === 1 ? "entry has" : "entries have"} not yet been confirmed by Firestore. Reconnect first if you want those entries saved.
+              </div>
+              <div className="form-actions">
+                <button type="button" className="pill" onClick={() => setPendingSignOutCount(null)}>
+                  Stay signed in
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => void handleSignOutClick(true)}
+                >
+                  Sign out &amp; clear cache
                 </button>
               </div>
-            ))}
-          </div>
-        ) : null}
-
-        {renderMainBody()}
-      </main>
-
-      <nav className="mobile-nav" aria-label="Primary mobile navigation">
-        {(() => {
-          const slot = mobileActiveSlot(pathname);
-          return (
-            <span
-              className="mobile-nav-indicator"
-              aria-hidden="true"
-              style={{
-                opacity: slot >= 0 ? 1 : 0,
-                transform: `translateX(${Math.max(0, slot) * 100}%)`,
-              }}
-            />
-          );
-        })()}
-        <Link href="/today" aria-current={isRouteActive(pathname, "/today") ? "page" : undefined}>
-          <Home size={19} aria-hidden="true" />
-          <span>Today</span>
-        </Link>
-        <Link href="/money" aria-current={isRouteActive(pathname, "/money") ? "page" : undefined}>
-          <WalletCards size={19} aria-hidden="true" />
-          <span>Money</span>
-        </Link>
-        <button
-          type="button"
-          aria-label="Add entry"
-          className="add"
-          onClick={() => openQuickAdd()}
-          disabled={status !== "authorized"}
-        >
-          <Plus size={21} aria-hidden="true" />
-        </button>
-        <Link href="/loans" aria-current={isRouteActive(pathname, "/loans") ? "page" : undefined}>
-          <Landmark size={19} aria-hidden="true" />
-          <span>Loans</span>
-        </Link>
-        <Link href="/family" aria-current={isRouteActive(pathname, "/family") ? "page" : undefined}>
-          <Users size={19} aria-hidden="true" />
-          <span>Family</span>
-        </Link>
-      </nav>
-
-      <QuickAddSheet />
-
-      <Modal
-        open={moreOpen}
-        onClose={() => setMoreOpen(false)}
-        title="More workspaces"
-        description="Secondary Offdue destinations."
-        variant="sheet"
-      >
-        <div className="quick-action-grid">
-          {SECONDARY_MOBILE_NAV.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              className="quick-action-tile"
-              onClick={() => setMoreOpen(false)}
-            >
-              <span className="quick-action-icon">
-                <Icon size={18} aria-hidden="true" />
-              </span>
-              <strong>{label}</strong>
-            </Link>
-          ))}
+            </div>
+          </Modal>
         </div>
-      </Modal>
-
-      <Modal
-        open={pendingSignOutCount !== null}
-        onClose={() => setPendingSignOutCount(null)}
-        title="Pending entries have not synced yet"
-        description="Signing out now will clear local cache and could discard unsynced entries."
-        variant="dialog"
-      >
-        <div className="form-stack">
-          <div className="alert alert-warn">
-            {pendingSignOutCount} pending financial {pendingSignOutCount === 1 ? "entry has" : "entries have"} not yet been confirmed by Firestore. Reconnect first if you want those entries saved.
-          </div>
-          <div className="form-actions">
-            <button type="button" className="pill" onClick={() => setPendingSignOutCount(null)}>
-              Stay signed in
-            </button>
-            <button
-              type="button"
-              className="btn-danger"
-              onClick={() => void handleSignOutClick(true)}
-            >
-              Sign out &amp; clear cache
-            </button>
-          </div>
-        </div>
-      </Modal>
-    </div>
+      </LayoutGroup>
+    </MotionConfig>
   );
 }

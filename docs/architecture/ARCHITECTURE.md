@@ -2,9 +2,10 @@
 
 ## Overview
 Offdue is a private single-family finance operating system targeting Spark free-tier infrastructure:
-- **Frontend**: Next.js 16.5.3 App Router (Turbopack, Cache Components, Partial Prefetching), React 19.3.1, TypeScript 5.9, Tailwind CSS 4.3.3, self-hosted Plus Jakarta Sans, Lucide icons.
+- **Frontend**: Next.js 16.5.3 App Router (Turbopack, Cache Components, Partial Prefetching), React 19.3.1, TypeScript 5.9, Tailwind CSS 4.3.3, self-hosted Plus Jakarta Sans (`latin` 400–700), **`motion` `15.0.3`** (`motion/react` wrapped in `<MotionConfig reducedMotion="user">` + `<LayoutGroup>`), **44 original custom animated SVG icons** (`OFFDUE_ICON_REGISTRY`), sculpted `od` botanical monogram, Lucide utility icons.
+- **Navigation Shell**: Floating forest desktop navigation rail (`floating-nav-rail.tsx`, collapsible `236px ↔ 76px`, `layoutId="rail-active-pill"`), floating botanical mobile bottom dock (`mobile-floating-dock.tsx`, `layoutId="dock-active-pill"`, elevated central `+` Quick Add), and explicit `Install Offdue` PWA action (`install-pwa-button.tsx`).
 - **Auth**: Firebase Authentication (Google sign-in with popup and redirect option for mobile PWAs; synthetic email/password helper strictly gated behind `NEXT_PUBLIC_USE_FIREBASE_EMULATOR=true` and `demo-*` project IDs).
-- **Database**: Cloud Firestore (Standard edition, approved region `asia-south1` Mumbai once provisioned), rules v2 default-deny.
+- **Database**: Cloud Firestore (Standard edition, approved region `asia-south1` Mumbai; dedicated Spark project `offdue-family` created — API/database activation awaits owner Console click). No composite indexes required (`firestore.indexes.json` intentionally absent; queries target single collections).
 - **Sync & Offline**: `onSnapshot(..., { includeMetadataChanges: true })` with `persistentLocalCache({ tabManager: persistentMultipleTabManager() })` and automatic `memoryLocalCache()` fallback. Explicit `fromCache` / `hasPendingWrites` / `confirmed` / `rejected` state surfacing. Safe sign-out stops listeners, warns when pending writes exist, terminates Firestore, and clears IndexedDB persistence.
 
 ## Canonical Firestore Collections (`workspaces/{workspaceId}`)

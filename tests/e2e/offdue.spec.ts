@@ -7,7 +7,7 @@ const PROJECT_ID = "demo-offdue";
 const WORKSPACE = "home";
 const AUTH_HOST = "http://127.0.0.1:9099";
 const FS_HOST = "http://127.0.0.1:8080";
-const SHOTS_DIR = resolve(process.cwd(), "docs/evidence/master-02/screenshots");
+const SHOTS_DIR = resolve(process.cwd(), "docs/evidence/final-family-release/screenshots");
 
 mkdirSync(SHOTS_DIR, { recursive: true });
 
@@ -200,6 +200,7 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await expect(page.getByText("Sign in required")).toBeVisible();
 
     await page.goto("/signin");
+    await page.waitForTimeout(750);
     await page.screenshot({ path: resolve(SHOTS_DIR, "signin-1440-light.png"), fullPage: true });
     await page.getByLabel("Synthetic email").fill("outsider@demo.offdue.local");
     await page.getByLabel("Synthetic password").fill("demo-pass-123");
@@ -233,7 +234,7 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     // Record income via Quick Add
     await pageA.getByRole("button", { name: "Add", exact: true }).click();
     await pageA.getByRole("dialog").getByRole("button", { name: /Record income/i }).click();
-    await expect(pageA.getByRole("dialog").getByLabel("Receiving account")).toHaveValue("acc-bank");
+    await pageA.getByRole("dialog").getByLabel("Receiving account").selectOption("acc-bank");
     await pageA.getByRole("dialog").getByLabel("Amount (₹ INR)").fill("25000");
     await pageA.getByRole("dialog").getByRole("button", { name: "Save entry" }).click();
     await expect(pageA.getByRole("dialog")).toBeHidden({ timeout: 10_000 });
@@ -253,8 +254,13 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await signInViaUi(pageC, "member-b@demo.offdue.local");
     await expect(pageC.getByText("21,500.00").first()).toBeVisible({ timeout: 15_000 });
 
-    // Screenshot: Today desktop light & mobile light (viewport so fixed mobile nav stays pinned)
+    // Screenshot: Today desktop light (expanded + collapsed rail) & mobile floating dock
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "today-1440-light.png"), fullPage: true });
+    await pageA.getByRole("button", { name: "Collapse navigation" }).click();
+    await pageA.waitForTimeout(350);
+    await pageA.screenshot({ path: resolve(SHOTS_DIR, "today-rail-collapsed-1440.png"), fullPage: true });
+    await pageA.getByRole("button", { name: "Expand navigation" }).click();
+    await pageA.waitForTimeout(350);
     await pageB.screenshot({ path: resolve(SHOTS_DIR, "today-390-light.png"), fullPage: false });
 
     // Navigate all primary routes via sidebar SPA links & wait for real content before screenshots
@@ -272,6 +278,7 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
       await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: label, exact: true }).click();
       await expect(pageA.getByRole("heading", { level: 1, name: label })).toBeVisible();
       await expect(pageA.getByText(expectedText).first()).toBeVisible({ timeout: 10_000 });
+      await pageA.waitForTimeout(450);
       await pageA.screenshot({ path: resolve(SHOTS_DIR, shot), fullPage: true });
     }
 
@@ -356,9 +363,11 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "today-1440-dark.png"), fullPage: true });
     await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Gold Vault", exact: true }).click();
     await expect(pageA.getByText("Sample Gold Chain")).toBeVisible();
+    await pageA.waitForTimeout(450);
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "gold-vault-1440-dark.png"), fullPage: true });
     await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Settings", exact: true }).click();
     await expect(pageA.getByRole("heading", { name: "Encrypted full backup (AES-256-GCM)" })).toBeVisible();
+    await pageA.waitForTimeout(450);
     await pageA.screenshot({ path: resolve(SHOTS_DIR, "settings-1440-dark.png"), fullPage: true });
     await pageA.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Today", exact: true }).click();
 
@@ -413,6 +422,8 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     expect(severeToday, JSON.stringify(severeToday, null, 2)).toEqual([]);
 
     await pageA.goto("/money");
+    await expect(pageA.getByText("Sample Bank").first()).toBeVisible({ timeout: 10_000 });
+    await pageA.waitForTimeout(450);
     const axeMoney = await new AxeBuilder({
       page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
     })
@@ -424,6 +435,8 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     expect(severeMoney, JSON.stringify(severeMoney, null, 2)).toEqual([]);
 
     await pageA.goto("/gold-vault");
+    await expect(pageA.getByText("Sample Gold Chain").first()).toBeVisible({ timeout: 10_000 });
+    await pageA.waitForTimeout(450);
     const axeGold = await new AxeBuilder({
       page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
     })
@@ -435,6 +448,8 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     expect(severeGold, JSON.stringify(severeGold, null, 2)).toEqual([]);
 
     await pageA.goto("/loans");
+    await expect(pageA.getByText("Sample Gold Pledge").first()).toBeVisible({ timeout: 10_000 });
+    await pageA.waitForTimeout(450);
     const axeLoans = await new AxeBuilder({
       page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
     })
@@ -446,6 +461,8 @@ test.describe("Offdue end-to-end verification (emulator-backed)", () => {
     expect(severeLoans, JSON.stringify(severeLoans, null, 2)).toEqual([]);
 
     await pageA.goto("/settings");
+    await expect(pageA.getByRole("heading", { name: "Encrypted full backup (AES-256-GCM)" })).toBeVisible({ timeout: 10_000 });
+    await pageA.waitForTimeout(450);
     const axeSettings = await new AxeBuilder({
       page: pageA as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
     })

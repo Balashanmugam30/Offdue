@@ -44,7 +44,7 @@ const ACTION_OPTIONS: Array<{
   { id: "transfer", label: "Transfer money", desc: "Move between accounts", icon: "transfer" },
   { id: "loan-payment", label: "Loan payment", desc: "Principal, interest & fees", icon: "repayment" },
   { id: "add-loan", label: "Add loan", desc: "Track personal, home or gold", icon: "personal-loan" },
-  { id: "goal-allocation", label: "Allocate savings", desc: "Earmark cash for a goal", icon: "savings" },
+  { id: "goal-allocation", label: "Allocate savings", desc: "Earmark cash for a goal", icon: "savings-allocation" },
   { id: "goal-withdrawal", label: "Goal withdrawal", desc: "Release earmarked funds", icon: "cash" },
 ];
 

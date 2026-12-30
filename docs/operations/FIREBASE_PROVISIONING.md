@@ -1,27 +1,40 @@
 # Firebase Provisioning Guide (Spark Free Plan — `asia-south1` Mumbai)
 
-> **Status:** Local Emulator Suite verified (**40/40 rules tests**, 3-session E2E sync). Dedicated cloud Firebase project is **NOT yet provisioned** — awaiting explicit owner confirmation before creating permanent cloud resources.
+> **Status:** Dedicated Firebase Spark project **`offdue-family`** (`Offdue`) is **created** and Web App **`Offdue Web`** is **registered**. All 5 public `NEXT_PUBLIC_*` environment variables are configured on Vercel project `offdue` (with zero emulator variables). Cloud Firestore API / Standard `asia-south1` database creation, Google Sign-In enablement, rules deployment, and real UID enrollment require the owner's Console clicks below (because the non-interactive CLI session lacked `serviceusage` permission on the project owner account).
 
-## Owner Inputs Required (Once)
-1. Confirm dedicated Firebase **project ID** (preferred: `offdue-family`, subject to global availability) and display name (`Offdue`).
-2. Confirm **Google OAuth consent screen support email** (external testing or internal household setup — never commit real emails to this public repo).
-3. Provide real **initial admin UID** (after Bala's first Google sign-in attempt on `/signin`) and any approved family member UIDs locally — **never commit UIDs or emails to Git**.
-4. Confirm approval of **authorized domains** (exact hosts only, no wildcards): `offdue.vercel.app`, approved preview hostname if needed, and `localhost` for local testing.
+## Completed Automatically (Zero Paid Billing)
+- Dedicated Spark free-plan project created: **`offdue-family`** (display name `Offdue`). Zero billing account linked; zero Blaze upgrade; zero Cloud Functions; zero unrelated projects touched.
+- Web App registered: **`Offdue Web`** (`appId: 1:1069176541214:web:ad47ecc9b5a5f62f285e0f`, `authDomain: offdue-family.firebaseapp.com`, `messagingSenderId: 1069176541214`).
+- All 5 public env vars set in Vercel (`production`, `preview`, `development`): `NEXT_PUBLIC_FIREBASE_API_KEY` (value intentionally omitted from this public repo), `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN`, `NEXT_PUBLIC_FIREBASE_PROJECT_ID`, `NEXT_PUBLIC_FIREBASE_APP_ID`, `NEXT_PUBLIC_OFFDUE_WORKSPACE_ID=home`.
+- Verified **zero emulator variables** exist in Vercel (`NEXT_PUBLIC_USE_FIREBASE_EMULATOR`, `NEXT_PUBLIC_AUTH_EMULATOR_HOST`, `NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST`).
 
-## Provisioning Steps (Zero Paid Billing)
-1. Verify authenticated CLI account: `firebase login:list` and `firebase projects:list` — do **not** modify unrelated projects.
-2. Create dedicated project on **Spark (free) plan** only. Do **not** upgrade to Blaze, link a payment method, enable Cloud Functions, or enable paid Cloud Storage.
-3. Enable **Cloud Firestore (Standard edition)** in region **`asia-south1` (Mumbai)**. Verify region before creating — Firestore region cannot be changed later.
-4. Register one **Web App** in Project Settings and copy the public client config (`apiKey`, `authDomain`, `projectId`, `appId`) into **Vercel Environment Variables** (never commit secrets or emulator vars!).
-5. Enable **Google Sign-In** under Firebase Authentication → Sign-in method.
-6. Set exact **Authorized Domains** under Authentication → Settings (never add wildcard origins).
-7. Deploy verified rules only:
+## Exact Remaining Owner Actions (~3 Minutes)
+1. **Enable Cloud Firestore (Standard, `asia-south1` Mumbai, production mode, Spark free plan):**
+   - Open `https://console.firebase.google.com/project/offdue-family/firestore`
+   - Click **Create database** → choose **Standard edition** → select region **`asia-south1` (Mumbai)** (permanent choice — verify before confirming!) → start in **Production mode**.
+2. **Enable Google Sign-In & Authorized Domain:**
+   - Open `https://console.firebase.google.com/project/offdue-family/authentication/providers`
+   - Enable **Google**, set support email (never commit real email to Git), and save.
+   - Open `https://console.firebase.google.com/project/offdue-family/authentication/settings` → **Authorized domains** → add **`offdue.vercel.app`** (exact host only — no wildcards).
+3. **Deploy verified Firestore rules:**
    ```powershell
-   firebase deploy --only firestore:rules --project <APPROVED_PROJECT_ID>
+   firebase deploy --only firestore:rules --project offdue-family
    ```
-8. Verify **zero emulator variables** exist in Vercel (`NEXT_PUBLIC_USE_FIREBASE_EMULATOR`, `NEXT_PUBLIC_AUTH_EMULATOR_HOST`, `NEXT_PUBLIC_FIRESTORE_EMULATOR_HOST` must be absent).
-9. Redeploy Vercel project and confirm `/signin` transitions from `Config pending` to `Cloud ready` with live Google sign-in.
+   (No `firestore.indexes.json` is required; all current queries target single collections.)
+4. **Enroll Bala (admin) and approved family members:**
+   - Sign in once at `https://offdue.vercel.app/signin`. You will land on `/unauthorized` showing your Firebase UID (copy it locally — never commit UIDs or emails to Git).
+   - In Firestore Console, create document `workspaces/home`:
+     - `schemaVersion`: `1` (number)
+     - `name`: `"Family Household"` (string, customizable)
+     - `currency`: `"INR"`
+     - `timezone`: `"Asia/Kolkata"`
+     - `createdBy`: `<admin-uid>`
+     - `createdAt`: `<server timestamp>`
+   - Create `workspaces/home/members/<admin-uid>`:
+     - `uid`: `<admin-uid>`, `displayName`: `"Admin"`, `role`: `"admin"`, `active`: `true`, `updatedAt`: `<timestamp>`
+   - Repeat `workspaces/home/members/<member-uid>` with `role: "member"` for each approved family Google account.
+   - Or run `scripts/bootstrap-workspace.mjs` locally with trusted admin credentials.
 
 ## Security Boundary Reminder
-- Web Firebase `apiKey` is public configuration, **not** an authorization secret.
+- Web Firebase `apiKey` is public configuration, **not** an authorization secret — still omitted from public docs to keep hygiene clean.
 - Data protection is enforced strictly by **`firestore.rules`** and active UID membership docs under `workspaces/home/members/{uid}`.

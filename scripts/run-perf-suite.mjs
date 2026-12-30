@@ -3,7 +3,6 @@ import { spawn, spawnSync } from "node:child_process";
 const port = Number(process.env.OFFDUE_TEST_PORT || "3100");
 const baseUrl = `http://127.0.0.1:${port}`;
 const isWin = process.platform === "win32";
-const npxCmd = isWin ? "npx.cmd" : "npx";
 
 const env = {
   ...process.env,

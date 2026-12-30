@@ -1,0 +1,27 @@
+{
+  "testedUrl": "http://127.0.0.1:3100/today",
+  "authState": "authenticated-admin-emulator",
+  "browserVersion": "145.0.7632.6",
+  "timestamp": "2026-12-30T11:35:41.222Z",
+  "metrics": {
+    "lcpMs": 352,
+    "cls": 0.0232,
+    "longTasksMs": [],
+    "domContentLoadedMs": 22,
+    "loadEventMs": 131,
+    "serviceWorkerScopes": [
+      "http://127.0.0.1:3100/"
+    ],
+    "serviceWorkerActiveCount": 1,
+    "hydrationErrors": false
+  },
+  "consoleErrors": [],
+  "consoleWarningsCount": 0,
+  "pageErrors": [],
+  "failedRequests": [
+    {
+      "url": "http://127.0.0.1:8080/google.firestore.v1.Firestore/Listen/channel?VER=8&database=projects%2Fdemo-offdue%2Fdatabases%2F(default)&RID=rpc&SID=ExGZPJz55IGkpCHmkt-SlA%3D%3D&AID=0&CI=0&TYPE=xmlhttp&zx=8c9glsycx0pp&t=1",
+      "failure": "net::ERR_ABORTED"
+    }
+  ]
+}
